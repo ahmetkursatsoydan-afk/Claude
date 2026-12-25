@@ -72,6 +72,8 @@ export function polyField(g: FieldGrid, P: ArrayLike<number>, off = 0, reach = 1
       const lo = Math.min(ay, by), hi = Math.max(ay, by);
       for (let b = Math.max(0, Math.ceil((lo - y0) / h)); b < ny; b++) {
         const y = y0 + b * h;
+        // `ceil` yuvarlaması kenarın dışındaki satırı getirebilir: tek/çift sayımı bozulmasın
+        if (y < lo) continue;
         if (y >= hi) break;
         cross[b].push(ax + ((y - ay) / uy) * ux);
       }

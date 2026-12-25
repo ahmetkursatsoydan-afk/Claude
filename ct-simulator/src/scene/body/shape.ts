@@ -6,7 +6,7 @@
 import type { PhantomConfig } from '../../phantom/types';
 import { HABITUS_FAT, TORSO_Z0, TORSO_Z1, torsoAt, legAt } from '../../phantom/anatomy/common';
 import { HEAD_KEYS, Loft, headSdf, vault } from '../../phantom/anatomy/headShape';
-import { armPath } from '../../phantom/anatomy/body';
+import { armPath } from '../../phantom/anatomy/common';
 import { sweepSampler } from '../../phantom/primitives';
 import { valueNoise3 } from '../../sim/noise3';
 import { clamp, cone, elli, hyp, smax, smin, smooth } from '../../phantom/sdf';

@@ -4,6 +4,7 @@
  * Tüm ölçüler mm; z verteksten kaudale, y posteriora, x hastanın soluna pozitif.
  */
 import { pchip } from '../sdf';
+import type { TubePt } from '../primitives';
 import type { PhantomConfig } from '../types';
 import { TABLE_TOP_Y } from '../types';
 
@@ -250,4 +251,38 @@ export function mulberry(seed: number) {
   };
 }
 
+/** Kol yolu: [x, y, z, r] (deri yarıçapı, orta habitus) – sol kol için (+x); sağ = −x */
+export function armPath(cfg: Pick<PhantomConfig, 'arms'>): TubePt[] {
+  if (cfg.arms === 'down') {
+    return [
+      [160, 52, 312, 44],
+      [196, 78, 380, 43],
+      [206, 82, 470, 40],
+      [208, 84, 590, 37],
+      [206, 88, 650, 35],
+      [204, 92, 760, 30],
+      [202, 96, 830, 26],
+      [196, 100, 880, 22],
+      [190, 102, 960, 16],
+    ];
+  }
+  // kollar başın üstünde
+  return [
+    [160, 50, 312, 44],
+    [150, 60, 250, 43],
+    [132, 66, 150, 40],
+    [118, 68, 40, 37],
+    [110, 70, -10, 35],
+    [92, 72, -100, 30],
+    [60, 74, -170, 26],
+    [36, 76, -205, 22],
+    [16, 78, -240, 16],
+  ];
+}
+
+/** Humerus cisminin üst ucu: buradan omuz tarafı `thorax` içindeki alanla (baş, tüberküller) çizilir */
+export function humerusTop(cfg: Pick<PhantomConfig, 'arms'>): TubePt {
+  const [a, b] = armPath(cfg), t = cfg.arms === 'down' ? 0.6 : 0.55;
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 11.5];
+}
 export { interpTable };

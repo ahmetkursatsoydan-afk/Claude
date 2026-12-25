@@ -18,17 +18,56 @@ const put = (o: Paint[], g: FieldGrid, d: Float32Array, p: PaintProps, extra?: P
   const shape = fieldShape(g, d, 0);
   if (shape) o.push({ shape, p, ...extra });
 };
-/** Yol uzunluğuna göre merkez y'si (gaz-sıvı seviyesi için) */
-const centerY = (p: TubePt[]) => {
-  const s = [0];
+/**
+ * Gaz cepleri: gaz her ansın en öndeki (yatan hastada en üstteki) bölümünde toplanır ve cep
+ * boyunca tek bir yatay seviye yapar. `offset(s, k)`: k. cebin, tepe noktasındaki lümen
+ * merkezine göre seviyesi (mm, + arkaya; null → gaz yok).
+ */
+const gasLevels = (p: TubePt[], offset: (s: number, k: number) => number | null) => {
+  const s = [0], H = 4;
   for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]));
-  const n = Math.ceil(s[s.length - 1] / 4) + 2, t = new Float32Array(n);
+  const n = Math.ceil(s[s.length - 1] / H) + 2, y = new Float32Array(n), m = new Float32Array(n), L = new Float32Array(n), out = new Float32Array(n);
   for (let k = 0, i = 0; k < n; k++) {
-    while (i < s.length - 2 && s[i + 1] < k * 4) i++;
-    const f = clamp((k * 4 - s[i]) / (s[i + 1] - s[i] + 1e-6), 0, 1);
-    t[k] = p[i][1] + (p[i + 1][1] - p[i][1]) * f;
+    while (i < s.length - 2 && s[i + 1] < k * H) i++;
+    const f = clamp((k * H - s[i]) / (s[i + 1] - s[i] + 1e-6), 0, 1);
+    y[k] = p[i][1] + (p[i + 1][1] - p[i][1]) * f;
   }
-  return { at: (q: number) => t[clamp(Math.round(q / 4), 0, n - 1)], total: s[s.length - 1] };
+  const at = (a: Float32Array, k: number) => a[clamp(k, 0, n - 1)];
+  for (let k = 0; k < n; k++) for (let j = -3; j <= 3; j++) m[k] += at(y, k + j) / 7;
+  // yerel tepeler (en az 14 örnek = 56 mm aralıklı); her örnek en yakın tepenin havzasına girer
+  const top: number[] = [];
+  for (let k = 0; k < n; k++) {
+    let low = true;
+    for (let j = -14; j <= 14; j++) if (at(m, k + j) < m[k] - 1e-5 || (j < 0 && k + j >= 0 && m[k + j] === m[k])) low = false;
+    if (low) top.push(k);
+  }
+  const lev = top.map((k, i) => {
+    const o = offset(k * H, i);
+    return o === null ? -999 : m[k] + o;
+  });
+  for (let k = 0; k < n; k++) {
+    let i = 0;
+    while (i < top.length - 1) {
+      // iki tepe arasındaki en arka nokta sınırdır
+      let w = top[i];
+      for (let j = top[i]; j <= top[i + 1]; j++) if (m[j] > m[w]) w = j;
+      if (k <= w) break;
+      i++;
+    }
+    L[k] = lev[i];
+  }
+  for (let k = 0; k < n; k++) {
+    let a = 0, c = 0;
+    for (let j = -2; j <= 2; j++) if (at(L, k + j) > -900) (a += at(L, k + j)), c++;
+    out[k] = L[k] < -900 ? -999 : a / c;
+  }
+  return {
+    at: (q: number) => {
+      const u = clamp(q / H, 0, n - 1.001), k = u | 0, a = out[k], b = out[k + 1];
+      return a < -900 || b < -900 ? Math.min(a, b) : a + (b - a) * (u - k);
+    },
+    total: s[s.length - 1],
+  };
 };
 
 /* ------------------------------------------------------------------------ */
@@ -44,12 +83,11 @@ const partAt = (s: number) => {
 };
 
 export function colon(): Structure[] {
-  const c = chain(COLON), cy = centerY(COLON), [s1, s2, s3, s4, s5] = COLON_PARTS;
+  const c = chain(COLON), [s1, s2, s3, s4, s5] = COLON_PARTS;
   const wall = props('bowelWall', { comp: 'bowelWall', label: 'kolon' });
   const stool = props('feces', { tex: { kind: 'mottle', amp: 1, scale: 5, seed: 81, thr: 0.32 }, label: 'gaita (kolon içeriği)' });
   const gas = props('bowelGas', { label: 'kolon gazı' });
-  // gaz payı: merkezden öne doğru sınır (mm); büyük değer → gaz yok
-  const level = (s: number) => cy.at(s) + (s < s1 ? -11 : s < s2 ? -10 : s < s3 ? 1 : s < s4 ? -7 : s < s5 ? -4 + 6 * Math.sin(s / 21) : -5);
+  const level = gasLevels(COLON, (s, k) => (s < s1 ? -8 : s < s2 ? -7 : s < s3 ? 3 : s < s4 ? -5 : s < s5 ? (k % 2 ? 4 : -2) : -4)).at;
   return [
     structure('kolon', c.z0, c.z1, (z, o) => {
       const f = chainField(c, z, 1.6, 45);
@@ -94,14 +132,12 @@ export function colon(): Structure[] {
 const SMALL = pts(SMALL_BOWEL_PATH);
 
 export function smallBowel(): Structure[] {
-  const P = smoothPath(SMALL, 2), c = chain(P), cy = centerY(P), total = cy.total;
+  const P = smoothPath(SMALL, 2), c = chain(P);
+  // her dört ansın birinde küçük bir gaz cebi
+  const lev = gasLevels(P, (_s, k) => (k % 4 === 1 ? -3 + (k % 3) * 2.5 : null)), level = lev.at, total = lev.total;
   const wall = props('bowelWall', { comp: 'bowelWall', label: 'ince barsak' });
   const fluid = props('bowelFluid', { tex: { kind: 'noise', amp: 0.018, scale: 5, seed: 86 }, label: 'ince barsak içeriği' });
   const gas = props('bowelGas', { label: 'ince barsak gazı' });
-  const level = (s: number) => {
-    const k = Math.sin(s / 61 + 0.6) + 0.5 * Math.sin(s / 23);
-    return k > 1.12 ? cy.at(s) - 1.5 : -999;
-  };
   return [
     structure('ince barsak', c.z0, c.z1, (z, o) => {
       const f = chainField(c, z, 1.6, 34);

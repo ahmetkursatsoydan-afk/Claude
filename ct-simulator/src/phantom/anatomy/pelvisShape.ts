@@ -10,7 +10,7 @@ import { MID, TG, half } from './torso';
 /** Kalça ekleminin merkezi */
 export const HIP: [number, number, number] = [90, 6, 868];
 /** Asetabulum ağzının yönü: dışa, öne ve aşağı bakar */
-const MOUTH = [0.8, -0.27, 0.535];
+export const MOUTH = [0.8, -0.27, 0.535];
 
 /** İliyak kanat: arkadan (PSIS) öne (ASIS) altı istasyon [x, y, yarı kalınlık] */
 const ILIUM = pchip([

@@ -5,7 +5,7 @@
 import { ell, ellipsoid, props, smoothPath, structure, tube, type TubePt } from '../primitives';
 import { fieldShape, smooth, type FieldGrid } from '../sdf';
 import type { Paint, PaintProps, PhantomConfig, Structure } from '../types';
-import { HABITUS_FAT, THIGH_KEYS, TORSO_Z0, TORSO_Z1, habitusShift, interpTable, legAt, obliqueY } from './common';
+import { HABITUS_FAT, THIGH_KEYS, TORSO_Z0, TORSO_Z1, armPath, habitusShift, humerusTop, interpTable, legAt, obliqueY } from './common';
 import { trunkPack } from './muscles';
 import { DIA_Z0, LUNG_Z1, TG, skinField, torsoSlice } from './torso';
 
@@ -30,7 +30,8 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
   const pDeep = props('fat', { tex: { kind: 'septa', amp: 0.035, scale: 6.5, seed: 153 }, label: 'kaslar arası yağ' });
   const pMus = muscleP('gövde kasları');
   const pMed = props('fat', { tex: { kind: 'septa', amp: 0.04, scale: 5.5, seed: 21 }, label: 'mediasten yağı' });
-  const pLung = props('lung', { comp: 'lung', tex: lungTex, label: 'akciğer' });
+  // maske: karın arka duvarındaki kasların (psoas, kuadratus lumborum) üstüne boyanmaz
+  const pLung = props('lung', { comp: 'lung', tex: lungTex, maskMaxW: 0.99, label: 'akciğer' });
   const pBelly = props('fat', { tex: bellyTex, label: 'karın içi yağ' });
   return [
     structure('gövde duvarı', TORSO_Z0, TORSO_Z1, (z, o) => {
@@ -39,7 +40,7 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
       put(o, TG, skin, 0, pSkin);
       put(o, TG, skin, 2, pFat);
       put(o, TG, s.f, 0.4, pDeep);
-      put(o, TG, s.r, z < LUNG_Z1 ? -1.2 : -0.6, z < LUNG_Z1 ? pMed : pBelly);
+      if (z > 286) put(o, TG, s.r, z < LUNG_Z1 ? -1.2 : -0.6, z < 552 ? pMed : pBelly);
       const m = trunkPack(z, cfg.arms);
       if (m.shape) o.push({ shape: m.shape, p: pMus, pickName: m.nameAt });
       if (z < LUNG_Z1) put(o, TG, s.lung, 0, pLung);
@@ -50,12 +51,15 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
 /** Diyafram kubbeleri: akciğer tabanını örter, altı karın yağıdır (solunumla birlikte kayar) */
 export function diaphragm(cfg: PhantomConfig): Structure[] {
   const pMus = props('muscle', { comp: 'muscle', label: 'diyafram' });
-  const pAbd = props('fat', { tex: bellyTex, label: 'karın içi yağ' });
+  // yalnızca akciğerin yerine geçer (kaslar ve omurga çevresi olduğu gibi kalır)
+  const pAbd = props('fat', { tex: bellyTex, maskMaxW: 0.5, label: 'karın içi yağ' });
   const out: Structure[] = [
     structure('diyafram', DIA_Z0, 639, (z, o) => {
-      const s = torsoSlice(z, cfg.arms);
-      put(o, TG, s.below, 0, pMus);
-      put(o, TG, s.below, 2.8 - 1.4 * smooth(580, 625, z), pAbd);
+      const below = torsoSlice(z, cfg.arms).below;
+      const shape = below && fieldShape(TG, below, 0), inner = below && fieldShape(TG, below, 2.8 - 1.4 * smooth(580, 625, z));
+      if (!shape) return;
+      o.push({ shape, p: pAbd });
+      o.push({ shape, group: [{ shape }], hole: inner ? [{ shape: inner }] : undefined, p: pMus });
     }),
   ];
   // Krura (aortanın iki yanında)
@@ -128,41 +132,12 @@ export function legs(cfg: PhantomConfig): Structure[] {
 /* Kollar                                                                    */
 /* ------------------------------------------------------------------------ */
 
-/** Kol yolu: [x, y, z, r] (deri yarıçapı, orta habitus) – sol kol için (+x); sağ = −x */
-export function armPath(cfg: PhantomConfig): TubePt[] {
-  if (cfg.arms === 'down') {
-    return [
-      [160, 52, 312, 44],
-      [196, 78, 380, 43],
-      [206, 82, 470, 40],
-      [208, 84, 590, 37],
-      [206, 88, 650, 35],
-      [204, 92, 760, 30],
-      [202, 96, 830, 26],
-      [196, 100, 880, 22],
-      [190, 102, 960, 16],
-    ];
-  }
-  // kollar başın üstünde
-  return [
-    [160, 50, 312, 44],
-    [150, 60, 250, 43],
-    [132, 66, 150, 40],
-    [118, 68, 40, 37],
-    [110, 70, -10, 35],
-    [92, 72, -100, 30],
-    [60, 74, -170, 26],
-    [36, 76, -205, 22],
-    [16, 78, -240, 16],
-  ];
-}
-
 /** Kol kemikleri yolu (humerus + önkol) */
 function armBones(cfg: PhantomConfig): { humerus: TubePt[]; radius: TubePt[]; ulna: TubePt[] } {
   const p = armPath(cfg);
   const lerpPt = (a: TubePt, b: TubePt, t: number, r: number, dx = 0, dy = 0): TubePt => [a[0] + (b[0] - a[0]) * t + dx, a[1] + (b[1] - a[1]) * t + dy, a[2] + (b[2] - a[2]) * t, r];
   // humerus: p0..p3 (dirsek)
-  const humerus: TubePt[] = [lerpPt(p[0], p[1], 0.35, 11), lerpPt(p[1], p[2], 0.5, 10), lerpPt(p[2], p[3], 0.6, 11), lerpPt(p[2], p[3], 0.95, 16)];
+  const humerus: TubePt[] = [humerusTop(cfg), lerpPt(p[1], p[2], 0.5, 10), lerpPt(p[2], p[3], 0.6, 11), lerpPt(p[2], p[3], 0.95, 16)];
   const radius: TubePt[] = [lerpPt(p[3], p[4], 0.3, 7, -9, 0), lerpPt(p[4], p[5], 0.5, 6, -9, 0), lerpPt(p[5], p[6], 0.9, 9, -8, 0)];
   const ulna: TubePt[] = [lerpPt(p[3], p[4], 0.1, 8, 9, 2), lerpPt(p[4], p[5], 0.5, 6, 9, 2), lerpPt(p[5], p[6], 0.85, 5, 8, 2)];
   return { humerus, radius, ulna };
