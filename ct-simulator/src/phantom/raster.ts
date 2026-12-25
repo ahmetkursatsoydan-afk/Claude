@@ -309,6 +309,47 @@ function covBlob(sh: BlobShape, cov: Float32Array, i0: number, i1: number, j0: n
   }
 }
 
+const covOut = { cov: covBuf, i0: 0, i1: 0, j0: 0, j1: 0 };
+
+/** Boyanın sınır kutusu ve kaplama haritası (paylaşılan tampon; bir sonraki çağrıya kadar geçerli). */
+export function paintCoverage(P: Paint, g: Grid): typeof covOut | null {
+  const n = g.n, x0 = g.x0, y0 = g.y0, inv = 1 / g.dx;
+  const sh = P.shape;
+  let xmin: number, xmax: number, ymin: number, ymax: number;
+  if (sh.k === 0) {
+    let ex: number, ey: number;
+    if (sh.n === 2) {
+      ex = Math.sqrt(sh.rx * sh.rx * sh.c * sh.c + sh.ry * sh.ry * sh.s * sh.s);
+      ey = Math.sqrt(sh.rx * sh.rx * sh.s * sh.s + sh.ry * sh.ry * sh.c * sh.c);
+    } else {
+      ex = sh.rx * Math.abs(sh.c) + sh.ry * Math.abs(sh.s);
+      ey = sh.rx * Math.abs(sh.s) + sh.ry * Math.abs(sh.c);
+    }
+    xmin = sh.cx - ex; xmax = sh.cx + ex; ymin = sh.cy - ey; ymax = sh.cy + ey;
+  } else if (sh.k === 1) {
+    xmin = Math.min(sh.x0, sh.x1) - sh.r; xmax = Math.max(sh.x0, sh.x1) + sh.r;
+    ymin = Math.min(sh.y0, sh.y1) - sh.r; ymax = Math.max(sh.y0, sh.y1) + sh.r;
+  } else {
+    xmin = sh.cx - sh.rmax; xmax = sh.cx + sh.rmax; ymin = sh.cy - sh.rmax; ymax = sh.cy + sh.rmax;
+  }
+  if (sh.k === 0 && sh.bx0 !== undefined) {
+    xmin = Math.max(xmin, sh.bx0); xmax = Math.min(xmax, sh.bx1!);
+    ymin = Math.max(ymin, sh.by0!); ymax = Math.min(ymax, sh.by1!);
+  }
+  const i0 = Math.max(0, Math.floor((xmin - x0) * inv) - 1);
+  const i1 = Math.min(n - 1, Math.ceil((xmax - x0) * inv) + 1);
+  const j0 = Math.max(0, Math.floor((ymin - y0) * inv) - 1);
+  const j1 = Math.min(n - 1, Math.ceil((ymax - y0) * inv) + 1);
+  if (i0 > i1 || j0 > j1) return null;
+  const cov = ensureCov((i1 - i0 + 1) * (j1 - j0 + 1));
+  if (sh.k === 0) covEll(sh, cov, i0, i1, j0, j1, g);
+  else if (sh.k === 1) covSeg(sh, cov, i0, i1, j0, j1, g);
+  else covBlob(sh, cov, i0, i1, j0, j1, g);
+  covOut.cov = cov;
+  covOut.i0 = i0; covOut.i1 = i1; covOut.j0 = j0; covOut.j1 = j1;
+  return covOut;
+}
+
 /**
  * Boyaları kanal tamponlarına (W,B,I,M) karıştırarak çizer.
  * Önce şekle özgü sıkı döngüde kaplama haritası hesaplanır, sonra ortak karıştırma.
@@ -319,7 +360,6 @@ export function rasterizePaints(paints: Paint[], g: Grid, buf: Float32Array[], z
   const bW = buf[0], bB = buf[1], bI = buf[2], bM = buf[3];
   for (let pi = 0; pi < paints.length; pi++) {
     const P = paints[pi];
-    const sh = P.shape;
     const pp = P.p;
     tmpV[0] = pp.ch[0];
     tmpV[1] = pp.ch[1];
@@ -328,41 +368,13 @@ export function rasterizePaints(paints: Paint[], g: Grid, buf: Float32Array[], z
     if (pp.comp && conc) tmpV[2] += (conc(pp.comp) * (pp.compScale ?? 1)) / 1000;
     const vW = tmpV[0], vB = tmpV[1], vI = tmpV[2], vM = tmpV[3];
 
-    let xmin: number, xmax: number, ymin: number, ymax: number;
-    if (sh.k === 0) {
-      let ex: number, ey: number;
-      if (sh.n === 2) {
-        ex = Math.sqrt(sh.rx * sh.rx * sh.c * sh.c + sh.ry * sh.ry * sh.s * sh.s);
-        ey = Math.sqrt(sh.rx * sh.rx * sh.s * sh.s + sh.ry * sh.ry * sh.c * sh.c);
-      } else {
-        ex = sh.rx * Math.abs(sh.c) + sh.ry * Math.abs(sh.s);
-        ey = sh.rx * Math.abs(sh.s) + sh.ry * Math.abs(sh.c);
-      }
-      xmin = sh.cx - ex; xmax = sh.cx + ex; ymin = sh.cy - ey; ymax = sh.cy + ey;
-    } else if (sh.k === 1) {
-      xmin = Math.min(sh.x0, sh.x1) - sh.r; xmax = Math.max(sh.x0, sh.x1) + sh.r;
-      ymin = Math.min(sh.y0, sh.y1) - sh.r; ymax = Math.max(sh.y0, sh.y1) + sh.r;
-    } else {
-      xmin = sh.cx - sh.rmax; xmax = sh.cx + sh.rmax; ymin = sh.cy - sh.rmax; ymax = sh.cy + sh.rmax;
-    }
-    if (sh.k === 0 && sh.bx0 !== undefined) {
-      xmin = Math.max(xmin, sh.bx0); xmax = Math.min(xmax, sh.bx1!);
-      ymin = Math.max(ymin, sh.by0!); ymax = Math.min(ymax, sh.by1!);
-    }
-    const i0 = Math.max(0, Math.floor((xmin - x0) * inv) - 1);
-    const i1 = Math.min(n - 1, Math.ceil((xmax - x0) * inv) + 1);
-    const j0 = Math.max(0, Math.floor((ymin - y0) * inv) - 1);
-    const j1 = Math.min(n - 1, Math.ceil((ymax - y0) * inv) + 1);
-    if (i0 > i1 || j0 > j1) continue;
+    const cv = paintCoverage(P, g);
+    if (!cv) continue;
+    const { cov, i0, i1, j0, j1 } = cv;
     if (i0 < bb.i0) bb.i0 = i0;
     if (i1 > bb.i1) bb.i1 = i1;
     if (j0 < bb.j0) bb.j0 = j0;
     if (j1 > bb.j1) bb.j1 = j1;
-    const bw = i1 - i0 + 1;
-    const cov = ensureCov(bw * (j1 - j0 + 1));
-    if (sh.k === 0) covEll(sh, cov, i0, i1, j0, j1, g);
-    else if (sh.k === 1) covSeg(sh, cov, i0, i1, j0, j1, g);
-    else covBlob(sh, cov, i0, i1, j0, j1, g);
 
     const clip = P.clip;
     const within = P.within;

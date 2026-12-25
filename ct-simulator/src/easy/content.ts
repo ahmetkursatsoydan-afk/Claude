@@ -174,7 +174,7 @@ export const REGIONS_EASY: Region[] = [
     startZ: 612,
     tasks: [
       { id: 'k-karaciger', ask: 'Karaciğere dokun', match: /karaciğer|kaudat lob/, hint: 'Karnın en büyük organı. Ekranın solunda, yani hastanın sağında.', z: 580, learned: 'Karaciğer hastanın sağındadır, ekranda solda görünür.' },
-      { id: 'k-bobrek', ask: 'Bir böbreğe dokun', match: /böbrek|medulla|renal sinüs|renal pelvis/, hint: 'Omurganın iki yanında, parlak kenarlı fasulye biçimli organlar.', z: 620, learned: 'Böbrekler kontrast maddeyi topladığı için parlak görünür.' },
+      { id: 'k-bobrek', ask: 'Bir böbreğe dokun', match: /böbrek|renal sinüs|renal pelvis/, hint: 'Omurganın iki yanında, parlak kenarlı fasulye biçimli organlar.', z: 620, learned: 'Böbrekler kontrast maddeyi topladığı için parlak görünür.' },
       { id: 'k-aort', ask: 'Vücudun ana damarına (aort) dokun', match: /^aorta$/, hint: 'Omurganın hemen önündeki parlak yuvarlak. Yanındaki ikinci yuvarlak ise ana toplardamar.', z: 660, learned: 'Aort omurganın önünden iner ve kontrastla parlar.' },
     ],
     whatIfs: [
@@ -209,7 +209,7 @@ export const REGIONS_EASY: Region[] = [
     tasks: [
       { id: 'd-aort', ask: 'İnen aorta dokun', match: /^aorta$/, hint: 'Omurganın hemen önünde ve biraz solunda duran parlak yuvarlak.', z: 470, learned: 'Aort omurganın önünden aşağı iner.' },
       { id: 'd-kalp', ask: 'Kalbin içindeki kana dokun', match: /atriyum|sağ ventrikül|sol ventrikül/, hint: 'Göğsün ortasındaki parlak odacıklar.', z: 455, learned: 'Kontrast madde kanla birlikte kalbin odacıklarını da parlatır.' },
-      { id: 'd-bobrek', ask: 'Bir böbreğe dokun', match: /böbrek|medulla/, hint: 'Aşağı kesitlere in. Omurganın iki yanında, kenarı parlak organlar.', z: 620, learned: 'Erken çekimde böbreğin yalnızca kenarı parlar, çünkü kan önce oraya gelir.' },
+      { id: 'd-bobrek', ask: 'Bir böbreğe dokun', match: /böbrek/, hint: 'Aşağı kesitlere in. Omurganın iki yanında, kenarı parlak organlar.', z: 620, learned: 'Erken çekimde böbreğin yalnızca kenarı parlar, çünkü kan önce oraya gelir.' },
     ],
     whatIfs: [
       { id: 'kv', label: '80 kV ile çekseydik', params: { kVp: 80, mAs: 260 }, say: 'Damarlar daha da parladı. Düşük kV, kontrast maddenin içindeki iyodu daha görünür yapar.', learned: 'Düşük kV, kontrast maddeli damarları daha parlak gösterir.' },
@@ -353,6 +353,7 @@ export const termById = (id: string): Term | null => GLOSSARY.find((t) => t.id =
 /* ------------------------------------------------------------------ */
 
 const NAMES: [RegExp, string, string][] = [
+  [/yağ planı|mezorektal|perirenal|kaslar arası|karın içi yağ/, 'Yağ', 'Organların ve kasların arasını dolduran yağ. Sudan hafif olduğu için koyu gri görünür.'],
   [/protez|asetabular kap|femoral stem|pedikül|^rod$/, 'Metal protez', 'Titanyum ve krom-kobalt alaşımı. Işını neredeyse tamamen durdurur.'],
   [/lateral ventrikül|3\. ventrikül|4\. ventrikül/, 'Beyin karıncığı (ventrikül)', 'İçi beyin omurilik sıvısı dolu boşluk. Su gibi olduğu için koyu görünür.'],
   [/omurilik sıvısı|sulkus|sisterna|silvian/, 'Beyin omurilik sıvısı', 'Beyni saran ve kıvrımların arasını dolduran sıvı.'],
@@ -390,8 +391,9 @@ const NAMES: [RegExp, string, string][] = [
   [/^mide$/, 'Mide', 'Hasta sırtüstü yattığı için gaz önde, sıvı arkada toplanır.'],
   [/duodenum|ince barsak/, 'İnce bağırsak', 'Besinlerin emildiği uzun boru. Kesitte halkalar hâlinde görünür.'],
   [/kolon/, 'Kalın bağırsak', 'İçindeki dışkı ve gaz yüzünden benekli görünür.'],
-  [/böbrek|^medulla$|renal sinüs|renal pelvis|üreter/, 'Böbrek ve idrar yolu', 'Kanı süzüp idrar üretir. Kontrast maddeyi topladığı için parlar.'],
   [/adrenal/, 'Böbrek üstü bezi', 'Hormon üreten, ters V biçimli küçük bez.'],
+  [/böbrek|renal sinüs|renal pelvis/, 'Böbrek', 'Kanı süzüp idrar üretir. Kontrast maddeyi topladığı için parlar.'],
+  [/üreter/, 'İdrar borusu (üreter)', 'İdrarı böbrekten mesaneye taşıyan ince boru.'],
   [/mesane/, 'İdrar torbası (mesane)', 'İçindeki idrar su yoğunluğundadır.'],
   [/prostat|seminal|spermatik/, 'Prostat ve çevresi', 'Mesanenin hemen altında yer alır.'],
   [/tiroid (lobu|istmusu)/, 'Tiroit bezi', 'Doğal olarak iyot tuttuğu için kendiliğinden parlak görünür.'],

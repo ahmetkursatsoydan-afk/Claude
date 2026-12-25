@@ -150,7 +150,7 @@ export function kidneys(): Structure[] {
     const pyr: [number, number][] = [[-38, 0], [-20, 0.8], [0, 1], [20, 0.8], [38, 0]];
     for (const [t, w] of pyr) {
       const pc: [number, number, number] = [c[0] + dir[0] * t + s * 3, c[1] + dir[1] * t + 3, c[2] + dir[2] * t];
-      out.push(ellipsoid('medulla', { c: pc, r: [9 + w * 2, 8, 9] }, props('kidneyMedulla', { comp: 'kidneyMedulla' })));
+      out.push(ellipsoid('böbrek medullası', { c: pc, r: [9 + w * 2, 8, 9] }, props('kidneyMedulla', { comp: 'kidneyMedulla' })));
     }
     // renal sinüs yağı ve pelvis (medial-anterior)
     const sc: [number, number, number] = [c[0] - s * 12, c[1] - 6, c[2] + 4];

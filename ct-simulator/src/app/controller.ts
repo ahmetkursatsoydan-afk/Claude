@@ -279,7 +279,7 @@ function dispatchSlice(sd: SeriesData, idx: number, prio: number, debug = false)
   const ps = plannedAt(sd.plan, z);
   const req: SliceRequest = { ...sd.base, z, mAsEff: ps.mAsEff, timeS: ps.t, tAcq: ps.tAcq, debug };
   getPool()
-    .run<SliceResult>({ type: 'slice', cfg: sd.cfg, req }, prio)
+    .run<SliceResult>({ type: 'slice', cfg: sd.cfg, req }, prio, sd.id)
     .then((r) => {
       sd.slices[idx] = r.hu;
       sd.stats[idx] = r.stats;
@@ -483,7 +483,8 @@ export function previewSlice(p: ScanParams, z: number): Promise<SliceResult> {
   const plan = planScan(p, dwProfile());
   const ps = plannedAt(plan, z);
   const req: SliceRequest = { ...buildBase(p, plan, 77), z, quality: 'fast', matrix: 384, mAsEff: ps.mAsEff, timeS: ps.t, tAcq: ps.tAcq };
-  return getPool().run<SliceResult>({ type: 'slice', cfg: { ...S().patient.cfg }, req }, -40);
+  getPool().cancelTag('preview');
+  return getPool().run<SliceResult>({ type: 'slice', cfg: { ...S().patient.cfg }, req }, -40, 'preview');
 }
 
 /**

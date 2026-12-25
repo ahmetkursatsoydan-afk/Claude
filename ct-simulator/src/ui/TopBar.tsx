@@ -1,4 +1,5 @@
 import { useApp, type Step, type ViewMode } from '../state/store';
+import { useEasy } from '../easy/store';
 
 const STEPS: { id: Step; l: string }[] = [
   { id: 'patient', l: '1 Hasta' },
@@ -16,7 +17,7 @@ const VIEWS: { id: ViewMode; l: string }[] = [
   { id: 'physics', l: 'Fizik & Veri' },
 ];
 
-export function TopBar() {
+export function TopBar({ toEasy }: { toEasy: () => void }) {
   const { step, view, set, scan, series } = useApp();
   const idx = STEPS.findIndex((s) => s.id === step);
   return (
@@ -39,6 +40,12 @@ export function TopBar() {
         <span className="dose-chip">
           DLP <b>{scan.dlpAccum.toFixed(0)}</b> mGy·cm · seri <b>{series.length}</b>
         </span>
+        <button className="vbtn" onClick={() => useEasy.getState().set({ glossary: '' })}>
+          Sözlük
+        </button>
+        <button className="vbtn" onClick={toEasy}>
+          Kolay mod
+        </button>
         {VIEWS.map((v) => (
           <button key={v.id} className={'vbtn' + (view === v.id ? ' active' : '')} onClick={() => set({ view: v.id })}>
             {v.l}

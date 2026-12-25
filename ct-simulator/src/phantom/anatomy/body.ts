@@ -20,8 +20,8 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
   const pMus = muscleP('gövde kasları');
   const pPlane = props('fat', { opacity: 0.85, label: 'kaslar arası yağ' });
   const pLung = props('lung', { comp: 'lung', tex: lungTex, label: 'akciğer' });
-  const pAbd = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 } });
-  const pPelvFat = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 19 } });
+  const pAbd = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 }, label: 'karın içi yağ' });
+  const pPelvFat = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 19 }, label: 'karın içi yağ' });
   const out: Structure[] = [];
   out.push(
     structure('gövde duvarı', TORSO_Z0, TORSO_Z1, (z, o) => {
@@ -67,7 +67,7 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
 /** Diyafram kubbeleri (karın içeriği akciğerin altında) – toraks boşluğu ile sınırlı */
 export function diaphragm(): Structure[] {
   const pMus = props('muscle', { comp: 'muscle' });
-  const pAbd = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 } });
+  const pAbd = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 }, label: 'karın içi yağ' });
   const out: Structure[] = [];
   const domes: [number, number, number][] = [
     [-48, 0, 652],

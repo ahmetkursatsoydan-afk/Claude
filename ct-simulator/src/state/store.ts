@@ -106,7 +106,11 @@ export interface LogEntry {
   level: 'info' | 'warn' | 'ok';
 }
 
+/** easy: adım adım yönlendirmeli kolay mod, pro: bütün ayarların açık olduğu uzman konsolu */
+export type AppMode = 'easy' | 'pro';
+
 export interface AppState {
+  mode: AppMode;
   view: ViewMode;
   tab: ConsoleTab;
   step: Step;
@@ -154,7 +158,24 @@ export interface AppState {
 
 const defaultProtocol = PROTOCOLS[1];
 
+const MODE_KEY = 'simct.mode';
+function savedMode(): AppMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'pro' ? 'pro' : 'easy';
+  } catch {
+    return 'easy';
+  }
+}
+export function rememberMode(m: AppMode) {
+  try {
+    localStorage.setItem(MODE_KEY, m);
+  } catch {
+    /* depolama kapalı olabilir */
+  }
+}
+
 export const useApp = create<AppState>()((set, get) => ({
+  mode: savedMode(),
   view: 'room',
   tab: 'patient',
   step: 'patient',

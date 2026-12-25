@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SceneController, type CameraPreset } from '../scene/SceneController';
 import { useApp, type ConsoleTab } from '../state/store';
 import { machine } from '../app/machine';
+import { bindScene } from '../app/sceneBus';
 import { HoldButton, Progress } from './controls';
 import { PatientTab } from './console/PatientTab';
 import { PositionTab } from './console/PositionTab';
@@ -33,7 +34,7 @@ const CAMS: { id: CameraPreset; l: string }[] = [
   { id: 'konsol', l: '▤ Kumanda odası' },
 ];
 
-export function RoomView({ active }: { active: boolean }) {
+export function RoomView({ active, easy = false }: { active: boolean; easy?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const ctrl = useRef<SceneController | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -52,10 +53,12 @@ export function RoomView({ active }: { active: boolean }) {
     if (!host.current) return;
     try {
       ctrl.current = new SceneController(host.current);
+      bindScene(ctrl.current);
     } catch (e) {
       setErr('3B görüntüleme başlatılamadı (WebGL gerekli): ' + String(e));
     }
     return () => {
+      bindScene(null);
       ctrl.current?.dispose();
       ctrl.current = null;
     };
@@ -76,14 +79,14 @@ export function RoomView({ active }: { active: boolean }) {
   const xray = hw.beam !== 'off';
   const off = isoYp(hw.tableH);
   return (
-    <div className={'room' + (mobile3d ? ' mobile-3d' : '')}>
-      <button className="mobile-toggle" onClick={() => setMobile3d(!mobile3d)}>
+    <div className={'room' + (mobile3d || easy ? ' mobile-3d' : '')}>
+      {!easy && <button className="mobile-toggle" onClick={() => setMobile3d(!mobile3d)}>
         {mobile3d ? '☰ Konsol' : '◎ 3B oda'}
-      </button>
+      </button>}
       <div className="room3d">
         <div ref={host} style={{ position: 'absolute', inset: 0 }} />
         {err && <div className="empty">{err}</div>}
-        <div className="hud">
+        {!easy && <><div className="hud">
           {xray && <div className="card xray-on">☢ X-IŞINI AÇIK</div>}
           {(scan.status === 'scanning' || scan.status === 'waiting' || scan.status === 'breath' || scan.status === 'preparing') && (
             <div className="card">
@@ -164,9 +167,9 @@ export function RoomView({ active }: { active: boolean }) {
             izo-y {off.toFixed(0)} mm
           </div>
         </div>
-        <div className="disclaimer3d">Eğitim amaçlı simülasyon – gerçek cihaz kontrolü / X-ışını yoktur</div>
+        <div className="disclaimer3d">Eğitim amaçlı simülasyon – gerçek cihaz kontrolü / X-ışını yoktur</div></>}
       </div>
-      <div className="console">
+      {!easy && <div className="console">
         <div className="tabs">
           {TABS.map((t, i) => (
             <button key={t.id} className={'tab' + (tab === t.id ? ' active' : '')} onClick={() => set({ tab: t.id })}>
@@ -184,7 +187,7 @@ export function RoomView({ active }: { active: boolean }) {
           {tab === 'recon' && <ReconTab />}
           {tab === 'lab' && <ExperimentsTab />}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

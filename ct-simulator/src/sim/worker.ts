@@ -9,11 +9,13 @@ import { computeTopogramChunk, type TopogramRequest } from './topogram';
 import type { SliceRequest } from './protocol';
 import { computeFormation, formationTransfer, type FormationRequest } from './formation';
 import { eduPhantom } from '../phantom/testPhantoms';
+import { labelSlice, type LabelRequest } from '../phantom/label';
 
 export type WorkerTask =
   | { type: 'slice'; id: number; cfg: PhantomConfig; req: SliceRequest }
   | { type: 'topogram'; id: number; cfg: PhantomConfig; req: TopogramRequest }
-  | { type: 'formation'; id: number; cfg: PhantomConfig; req: FormationRequest };
+  | { type: 'formation'; id: number; cfg: PhantomConfig; req: FormationRequest }
+  | { type: 'label'; id: number; cfg: PhantomConfig; req: LabelRequest };
 
 /** Küçük LRU fantom önbelleği (ana hasta + eğitim gezgininin farklı fantomları birlikte tutulur). */
 const models = new Map<string, PhantomModel>();
@@ -56,6 +58,10 @@ function getAccel(): Accel | null {
 
 export function runTask(t: WorkerTask): { result: unknown; transfer: Transferable[] } {
   const m = getModel(t.cfg);
+  if (t.type === 'label') {
+    const r = labelSlice(m, t.req);
+    return { result: r, transfer: [r.ids.buffer] };
+  }
   if (t.type === 'slice') {
     const r = computeSlice(m, t.req, getAccel());
     const transfer: Transferable[] = [r.hu.buffer];

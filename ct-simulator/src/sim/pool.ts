@@ -5,7 +5,7 @@
 import type { WorkerTask } from './worker';
 import SimWorker from './worker?worker&inline';
 
-type Pending = { task: WorkerTask; resolve: (v: unknown) => void; reject: (e: unknown) => void; gen: number; prio: number };
+type Pending = { task: WorkerTask; resolve: (v: unknown) => void; reject: (e: unknown) => void; gen: number; prio: number; tag?: string };
 
 export class SimPool {
   private workers: Worker[] = [];
@@ -60,10 +60,20 @@ export class SimPool {
     this.queue = [];
   }
 
-  run<T>(task: Omit<WorkerTask, 'id'>, prio = 0): Promise<T> {
+  /** Yalnızca verilen etiketi taşıyan, henüz başlamamış görevleri iptal eder. */
+  cancelTag(tag: string): void {
+    const keep: Pending[] = [];
+    for (const p of this.queue) {
+      if (p.tag === tag) p.reject(new Error('iptal'));
+      else keep.push(p);
+    }
+    this.queue = keep;
+  }
+
+  run<T>(task: Omit<WorkerTask, 'id'>, prio = 0, tag?: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      const p: Pending = { task: { ...task, id } as WorkerTask, resolve: resolve as (v: unknown) => void, reject, gen: this.gen, prio };
+      const p: Pending = { task: { ...task, id } as WorkerTask, resolve: resolve as (v: unknown) => void, reject, gen: this.gen, prio, tag };
       // öncelik sırasına ekle (küçük prio önce)
       let i = this.queue.length;
       while (i > 0 && this.queue[i - 1].prio > prio) i--;

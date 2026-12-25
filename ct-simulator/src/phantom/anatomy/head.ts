@@ -191,6 +191,7 @@ export function brain(cfg: PhantomConfig): Structure[] {
   const cav = { at: (z: number) => headSection(z, SCALP + 5.8, 1.6) };
   const br = { at: (z: number) => headSection(z, SCALP + 7.4, 1.6) };
   const pCsf = props('csf', { label: 'beyin omurilik sıvısı' });
+  const pVent = props('csf');
   const pGray = props('grayMatter', { comp: 'brain' });
   const pWhite = props('whiteMatter', { comp: 'brain', label: 'beyaz cevher' });
   const pBG = props('basalGanglia', { comp: 'brain', opacity: 0.8 });
@@ -275,13 +276,13 @@ export function brain(cfg: PhantomConfig): Structure[] {
   }
   // ventriküller: gövde + birbirine bağlanan boynuzlar
   for (const s of [-1, 1]) {
-    out.push(ellipsoid('lateral ventrikül', { c: [s * 10, 4, 61], r: [5, 26, 7.5], rot: [0, 0, s * -7] }, pCsf));
-    out.push(ellipsoid('lateral ventrikül (ön boynuz)', { c: [s * 10.5, -21, 73], r: [4.6, 14, 11], rot: [0, 0, s * 22] }, pCsf));
-    out.push(tube('lateral ventrikül', smoothPath([[s * 8, -8, 63, 4.6], [s * 10, 14, 60, 5], [s * 16, 32, 64, 5.6], [s * 23, 44, 72, 6.6], [s * 26, 50, 80, 6.4], [s * 24, 64, 85, 4], [s * 21, 76, 87, 2]], 3), pCsf));
-    out.push(tube('lateral ventrikül (temporal boynuz)', smoothPath([[s * 26, 48, 80, 5], [s * 33, 32, 94, 3.4], [s * 35, 12, 104, 2.8], [s * 32, -6, 108, 2]], 3), pCsf));
+    out.push(ellipsoid('lateral ventrikül', { c: [s * 10, 4, 61], r: [5, 26, 7.5], rot: [0, 0, s * -7] }, pVent));
+    out.push(ellipsoid('lateral ventrikül (ön boynuz)', { c: [s * 10.5, -21, 73], r: [4.6, 14, 11], rot: [0, 0, s * 22] }, pVent));
+    out.push(tube('lateral ventrikül', smoothPath([[s * 8, -8, 63, 4.6], [s * 10, 14, 60, 5], [s * 16, 32, 64, 5.6], [s * 23, 44, 72, 6.6], [s * 26, 50, 80, 6.4], [s * 24, 64, 85, 4], [s * 21, 76, 87, 2]], 3), pVent));
+    out.push(tube('lateral ventrikül (temporal boynuz)', smoothPath([[s * 26, 48, 80, 5], [s * 33, 32, 94, 3.4], [s * 35, 12, 104, 2.8], [s * 32, -6, 108, 2]], 3), pVent));
     out.push(ellipsoid('koroid pleksus', { c: [s * 23.5, 47, 76], r: [2.6, 3.4, 3] }, props('choroidCalc', { comp: 'choroid' })));
   }
-  out.push(ellipsoid('3. ventrikül', { c: [0, 14, 86], r: [2.4, 15, 11] }, pCsf));
+  out.push(ellipsoid('3. ventrikül', { c: [0, 14, 86], r: [2.4, 15, 11] }, pVent));
   out.push(ellipsoid('pineal kalsifikasyon', { c: [0, 38, 84], r: [2.4, 2.6, 2.4] }, props('pinealCalc')));
   // interhemisferik fissür ve falks
   out.push(
@@ -313,7 +314,7 @@ export function brain(cfg: PhantomConfig): Structure[] {
   out.push(ellipsoid('prepontin sisterna', { c: [0, 10, 132], r: [13, 5, 16] }, pCsf));
   out.push(ellipsoid('pons', { c: [0, 26, 130], r: [17, 13, 15] }, pWhite));
   out.push(ellipsoid('medulla', { c: [0, 32, 158], r: [10, 10, 14] }, pWhite));
-  out.push(ellipsoid('4. ventrikül', { c: [0, 46, 134], r: [8, 4.5, 9] }, pCsf));
+  out.push(ellipsoid('4. ventrikül', { c: [0, 46, 134], r: [8, 4.5, 9] }, pVent));
   out.push(ellipsoid('sisterna magna', { c: [0, 88, 160], r: [14, 9, 9] }, pCsf));
   // Willis poligonu ve damarlar
   const art = props('blood', { comp: 'artery' });
