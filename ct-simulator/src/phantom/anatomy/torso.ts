@@ -45,18 +45,25 @@ const SHOULDER: Record<Arms, { cap: number[]; arm: number[][] }> = {
   up: { cap: [136, 39, 305, 60, 39, 37], arm: [[166, 44, 309, 41.5], [153, 57, 268, 34], ...armRoot('up', 1, 3)] },
   down: { cap: [160, 47, 334, 58, 37, 50], arm: [[166.4, 56.6, 324, 32.5], ...armRoot('down', 1, 3)] },
 };
+/** Kollar yukarıdayken koltuk altının arka kıvrımı: teres major ve latissimus kola doğru yükselir */
+const AXILLA = [[160, 50, 316, 150, 60, 350, 31, 20], [150, 60, 350, 145, 65, 388, 20, 11]];
 function shoulderAt(z: number, arms: Arms): ((ax: number, y: number) => number) | null {
-  if (arms === 'up' ? z < ARM_SPLIT.up : z < 244 || z > ARM_SPLIT.down) return null;
+  if (arms === 'up' ? z < ARM_SPLIT.up || z > 402 : z < 244 || z > ARM_SPLIT.down) return null;
   const { cap: c, arm } = SHOULDER[arms], segs: number[][] = [];
   for (let i = 0; i < arm.length - 1; i++) segs.push([...arm[i].slice(0, 3), ...arm[i + 1].slice(0, 3), arm[i][3], arm[i + 1][3]]);
-  // omuz başı kol borusuna karışarak kaybolur; kollar yukarıdayken omuz koltuk altının altında biter
-  const fade = arms === 'up' ? 26 * smooth(276, 250, z) : 26 * smooth(340, ARM_SPLIT.down, z), low = arms === 'up' ? 1.4 * Math.max(0, z - 332) : 0;
+  // omuz başı kol borusuna karışarak kaybolur; kollar yukarıdayken omuzun altı koltuk altıdır
+  const fade = arms === 'up' ? 26 * smooth(276, 250, z) : 26 * smooth(340, ARM_SPLIT.down, z), low = arms === 'up' ? 0.05 * Math.max(0, z - 320) ** 2 : 0, away = 34 * smooth(368, 402, z);
   return (x, y) => {
     let a = 1e9;
     for (const q of segs) a = Math.min(a, cone(x, y, z, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]));
     const d = smin(elli(x, y, z, c[0], c[1], c[2], c[3], c[4], c[5]) + fade, a, 14) + low;
+    if (arms === 'up') {
+      let f = 1e9;
+      for (const q of AXILLA) f = Math.min(f, cone(x, y, z, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]));
+      return smin(d, f + away, 12);
+    }
     // kollar yandayken trapeziusun boyundan akromiyona inen çizgisi
-    return arms === 'up' ? d : smin(d, cone(x, y, z, 62, 56, 276, 150, 47, 302, 12, 14), 16);
+    return smin(d, cone(x, y, z, 62, 56, 276, 150, 47, 302, 12, 14), 16);
   };
 }
 

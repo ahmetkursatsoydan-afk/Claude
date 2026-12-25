@@ -76,13 +76,13 @@ export function scapLine(z: number, arms: Arms): { M: [number, number]; K: [numb
 const PEC_L = pchip([[300, 122], [318, 134], [335, 144], [350, 138], [366, 127], [386, 117], [420, 103], [450, 86], [486, 52]]);
 const PMIN = pchip([[304, 48, 100, 5], [314, 38, 101, 6.5], [330, 25, 104, 8.5], [345, 17, 107, 10], [368, 10.5, 121, 13], [400, 9.4, 131, 12]]);
 const SERR = pchip([[292, 24, 70], [306, 28, 92], [322, 34, 104], [380, 40, 119], [430, 54, 123], [480, 74, 121], [506, 88, 112]]);
-const LAT_UP = pchip([[348, 64, 82, 7], [380, 52, 92, 13], [410, 43, 97, 12], [440, 35, 98, 11], [480, 25, 95, 9.5], [520, 19, 87, 8.5], [565, 16, 77, 7], [610, 15, 63, 5], [655, 17, 46, 3]]);
+const LAT_UP = pchip([[318, 74, 94, 7], [334, 66, 92, 10], [350, 58, 92, 12], [380, 52, 92, 13], [410, 43, 97, 12], [440, 35, 98, 11], [480, 25, 95, 9.5], [520, 19, 87, 8.5], [565, 16, 77, 7], [610, 15, 63, 5], [655, 17, 46, 3]]);
 const TRAP_LOW = [[350, 82, 8], [380, 68, 7.5], [420, 52, 6.5], [460, 36, 5.5], [500, 20, 4.5], [530, 8, 2.5]];
 const TRAP = pchip([[200, 20, 3.6], [235, 34, 4.6], [255, 50, 6.4], [266, 80, 9], [276, 108, 12], [286, 118, 12], [300, 116, 10], [320, 100, 9], ...TRAP_LOW]);
 /** Kollar yandayken üst lifler boyundan akromiyona iner */
 const TRAP_DOWN = pchip([[200, 20, 3.6], [235, 34, 4.6], [248, 54, 6.6], [260, 84, 10], [272, 114, 13], [286, 138, 13], [300, 124, 10], [320, 102, 9], ...TRAP_LOW]);
 const TERES: Record<Arms, number[][]> = {
-  up: [[118, 86, 452, 7], [131, 77, 412, 11.5], [143, 62, 372, 12], [150, 42, 338, 9]],
+  up: [[118, 86, 452, 7], [131, 77, 412, 11.5], [143, 66, 378, 13], [150, 58, 348, 15], [157, 48, 318, 14]],
   down: [[80, 100, 446, 7], [102, 91, 412, 12], [124, 74, 376, 12.5], [146, 46, 344, 9]],
 };
 
@@ -136,9 +136,9 @@ const chest = (arms: Arms): Seed[] => [
     },
   },
   {
-    name: 'latissimus dorsi (geniş sırt kası)', z0: 346, z1: 655,
+    name: 'latissimus dorsi (geniş sırt kası)', z0: arms === 'up' ? 322 : 346, z1: 655,
     at: (z) => {
-      const a = LAT_UP(z, 1), b = LAT_UP(z, 2), T = LAT_UP(z, 3) * ends(z, 346, 655, 14, 60), c = a + (b - a) * 0.62;
+      const a = LAT_UP(z, 1), b = LAT_UP(z, 2), T = LAT_UP(z, 3) * ends(z, arms === 'up' ? 322 : 346, 655, 14, 60), c = a + (b - a) * 0.62;
       return (p) => {
         const t = p.phi < c ? (p.phi - c) / (c - a) : (p.phi - c) / (b - c);
         const l = p.phi < c ? Math.max(0, 1 - t * t * t * t * 0.4 - 0.6 * t * t) : lens(t);
@@ -147,7 +147,7 @@ const chest = (arms: Arms): Seed[] => [
     },
   },
   {
-    name: 'teres major', z0: 325, z1: 460,
+    name: 'teres major', z0: arms === 'up' ? 318 : 325, z1: 460,
     at: (z) => {
       const s = pathNear(TERES[arms], z, 8);
       return (p) => {
@@ -225,7 +225,7 @@ const chest = (arms: Arms): Seed[] => [
       // köprücük kemiğinin dış ucundan akromiyona: omuz başını önden, yandan ve arkadan sarar
       const low = 2 * Math.max(0, z - 268);
       return (p) => {
-        const d = Math.max(elli(p.x, p.y, z, 168, 41, 304, 54, 52, 58), -elli(p.x, p.y, z, 166, 39.5, 307, 30, 29, 32), 118 + 16 * smooth(14, 40, p.y) - p.x);
+        const d = Math.max(elli(p.x, p.y, z, 168, 41, 304, 54, 52, 58), -elli(p.x, p.y, z, 166, 39.5, 307, 30, 29, 32), 118 + 16 * smooth(14, 40, p.y) - p.x) + 16 * smooth(322, 340, z);
         if (low > 20) return d;
         // kol kökünde kol eksenini dıştan sarar
         const q = hyp(p.x - bx, p.y - by);
@@ -258,7 +258,7 @@ const chest = (arms: Arms): Seed[] => [
   },
   {
     name: 'kol kasları', z0: 262, z1: arms === 'up' ? 352 : 262,
-    at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x) + 14 * smooth(280, 264, z),
+    at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x) + 14 * smooth(280, 264, z) + 14 * smooth(320, 338, z),
   },
   {
     name: 'sırt kasları (erektör spina)', z0: 262, z1: 590.01,
