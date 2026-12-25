@@ -46,7 +46,7 @@ const partAt = (s: number) => {
 export function colon(): Structure[] {
   const c = chain(COLON), cy = centerY(COLON), [s1, s2, s3, s4, s5] = COLON_PARTS;
   const wall = props('bowelWall', { comp: 'bowelWall', label: 'kolon' });
-  const stool = props('feces', { tex: { kind: 'mottle', amp: 1, scale: 4.4, seed: 81, thr: 0.2 }, label: 'gaita (kolon içeriği)' });
+  const stool = props('feces', { tex: { kind: 'mottle', amp: 1, scale: 5, seed: 81, thr: 0.32 }, label: 'gaita (kolon içeriği)' });
   const gas = props('bowelGas', { label: 'kolon gazı' });
   // gaz payı: merkezden öne doğru sınır (mm); büyük değer → gaz yok
   const level = (s: number) => cy.at(s) + (s < s1 ? -11 : s < s2 ? -10 : s < s3 ? 1 : s < s4 ? -7 : s < s5 ? -4 + 6 * Math.sin(s / 21) : -5);

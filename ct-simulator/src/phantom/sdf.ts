@@ -173,7 +173,7 @@ export type MuscleSeed = [name: string, f: (x: number, y: number, z: number) => 
  * `gap` mm'lik yağ düzlemi kalır (altta boyanmış yağ görünür). Zarf ızgarada hazır verilir.
  */
 export function packMuscles(g: FieldGrid, z: number, env: Float32Array, seeds: MuscleSeed[], gap = 1.5): { shape: FieldShape | null; nameAt: (x: number, y: number) => string } {
-  const n = g.nx * g.ny, d = new Float32Array(n), who = new Uint8Array(n);
+  const n = g.nx * g.ny, d = new Float32Array(n), who = new Uint8Array(n), df = new Float32Array(n).fill(12), gp = new Float32Array(n).fill(gap);
   let i = 0;
   for (let b = 0; b < g.ny; b++) {
     const y = g.y0 + b * g.h;
@@ -194,12 +194,13 @@ export function packMuscles(g: FieldGrid, z: number, env: Float32Array, seeds: M
         } else if (v < q) q = v;
       }
       who[i] = k;
-      const sep = (gap - (q - p)) / 2;
-      d[i] = e > sep ? e : sep;
+      df[i] = Math.min(12, q - p);
+      d[i] = e;
     }
   }
+  const shape = fieldShape(g, d);
   return {
-    shape: fieldShape(g, d),
+    shape: shape && { ...shape, who, s: df, g: gp },
     nameAt: (x, y) => {
       const a = clamp(Math.round((x - g.x0) / g.h), 0, g.nx - 1), b = clamp(Math.round((y - g.y0) / g.h), 0, g.ny - 1);
       return seeds[who[b * g.nx + a]][0];

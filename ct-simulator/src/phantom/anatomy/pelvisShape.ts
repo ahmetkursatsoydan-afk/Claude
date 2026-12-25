@@ -112,8 +112,10 @@ const FORAMEN: [number, number, number][] = [[801, 24, 50], [820, 21, 61], [838,
 
 function sacrumBone(z: number): Float32Array | null {
   if (z < 763 || z > 910) return null;
-  const c: number[] = [];
+  // orta hattın ötesine uzatılan uçlar: aynalamada tepe oluşmaz
+  const c: number[] = [-30, SACRUM(z, 2)];
   for (let i = 1; i <= 22; i++) c.push(SACRUM(z, i));
+  c.push(-30, SACRUM(z, 22));
   const poly = polyField(TG, closedCurve(c, 3), z < 764.6 ? (764.6 - z) * 4 : z > 904 ? (z - 904) * 0.9 : 0, 12);
   const cy = CANAL(z, 1), crx = CANAL(z, 2), cry = CANAL(z, 3);
   const fo = FORAMEN.filter((f) => Math.abs(z - f[0]) < 8);

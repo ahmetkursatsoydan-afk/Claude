@@ -1,52 +1,111 @@
 /**
- * Boyun: larinks (tiroid/krikoid kıkırdak, epiglot), hiyoid, tiroid bezi,
- * sternokleidomastoid ve kayış kasları, yağ planları, prevertebral kaslar.
+ * Boyun: gırtlak (tiroid ve krikoid kıkırdak, epiglot, ses telleri, piriform sinüsler), hiyoid,
+ * tiroid bezi, çene altı kasları ve yüzeyel toplardamarlar. Boyun kasları `muscles` paketindedir.
  */
-import { ell, ellipsoid, props, seg, smoothPath, structure, tube } from '../primitives';
-import type { Structure } from '../types';
+import { ellipsoid, props, smoothPath, structure, tube, type TubePt } from '../primitives';
+import { clamp, cone, elli, elli2, fieldGrid, fieldShape, hyp, line2, smax, smin, smooth } from '../sdf';
+import type { Paint, PaintProps, Structure } from '../types';
+
+const LG = fieldGrid(-32, 32, -36, 28, 1);
+function put(o: Paint[], p: PaintProps, f: (ax: number, y: number, x: number) => number, off = 0): void {
+  const d = new Float32Array(LG.nx * LG.ny);
+  for (let b = 0, i = 0; b < LG.ny; b++) for (let a = 0; a < LG.nx; a++, i++) d[i] = f(Math.abs(LG.x0 + a * LG.h), LG.y0 + b * LG.h, LG.x0 + a * LG.h);
+  const shape = fieldShape(LG, d, off);
+  if (shape) o.push({ shape, p });
+}
+
+/** Hava yolu ekseni (y) */
+const airY = (z: number) => (z < 232 ? -1 - (z - 222) * 0.6 : -7 - 2 * smooth(232, 250, z));
+
+/** Baş ve gövde modellerinden sonra boyanır: farinks ile trakea arasındaki açıklığı kurar */
+export function larynx(): Structure[] {
+  const cart = props('cartilage', { label: 'tiroid kıkırdak' }), calc = props('cartilageCalc', { label: 'tiroid kıkırdak' });
+  const cric = props('cartilageCalc', { label: 'krikoid kıkırdak' }), cricIn = props('marrowFat', { label: 'krikoid kıkırdak' });
+  const soft = props('softTissue', { label: 'gırtlak duvarı' }), fat = props('fat', { label: 'gırtlak çevresi yağ' });
+  const cord = props('muscle', { comp: 'muscle', label: 'ses telleri' }), epi = props('softTissue', { label: 'epiglot' });
+  const air = props('air', { label: 'gırtlak (hava yolu)' });
+  return [
+    structure('gırtlak', 214, 271, (z, o) => {
+      const yc = airY(z);
+      // yumuşak doku yatağı: tiroid kıkırdak içi ve hipofarinks arka duvarı
+      const zr = Math.min(z - 220, 268 - z);
+      if (zr > 0) {
+        put(o, soft, (ax, y) => Math.max(smin(elli2(ax, y, 0, -7, 15, 14.5), elli2(ax, y, 0, 8, 15, 6), 5), 1 - zr));
+        // preepiglottik ve paraglottik yağ
+        if (z < 243) put(o, fat, (ax, y) => Math.max(Math.abs(elli2(ax, y, 0, -7, 12.5, 14)) - 2.2, y + 4, (z - 243) * 0.5));
+      }
+      if (z > 235 && z < 254) {
+        // glottis: ses telleri iki yandan yaklaşır
+        const g = Math.sqrt(clamp(1 - ((z - 245) / 8) ** 2, 0, 1));
+        put(o, cord, (ax, y) => Math.max(line2(ax, y, 1.2, -20, 7.5, -1, 3.4 * g + 0.1, 5.2 * g + 0.1), -0.5 - 20 * g + ax));
+      }
+      // hava: vestibül → ses aralığı → subglottis
+      put(o, air, (ax, y) => {
+        const wide = elli2(ax, y, 0, yc, 8.4 - 1.6 * smooth(226, 236, z), 7 + 2 * smooth(226, 240, z));
+        const slit = line2(ax, y, 0, yc - 9, 0, yc + 8.5, 0.5, 3.6);
+        const sub = elli2(ax, y, 0, yc, 7.6, 8.6), a = smooth(237, 243, z), b = smooth(247, 254, z);
+        let d = wide * (1 - a) + slit * a;
+        d = d * (1 - b) + sub * b;
+        return Math.max(d, 222 - z);
+      });
+      // piriform sinüsler
+      if (z > 229 && z < 248) {
+        const w = Math.sqrt(clamp(Math.min((z - 229) / 5, (248 - z) / 8), 0, 1));
+        put(o, air, (ax, y) => elli2((ax - 12.6) * 0.86 + (y - 1) * 0.5, (y - 1) * 0.86 - (ax - 12.6) * 0.5, 0, 0, 2.7 * w, 5.6 * w));
+      }
+      // epiglot: öne içbükey ince yaprak; önünde vallekula
+      if (z < 240) {
+        const ye = -7 - (z - 214) * 0.42, hw = 10.5 * Math.sqrt(clamp(1 - ((z - 222) / 17) ** 2, 0, 1));
+        if (z > 217 && z < 226) put(o, air, (ax, y) => elli2(ax, y, 0, ye - 4, Math.min(8.5, hw), 2.6 * Math.sqrt(clamp((226 - z) / 5, 0, 1))));
+        put(o, epi, (ax, y) => Math.max(Math.abs(y - ye - ax * ax * 0.035) - 1.25, ax - hw));
+      }
+      // tiroid kıkırdak: önde birleşen iki plaka, üst ve alt boynuzlar
+      if (z > 220) {
+        const lam = (ax: number, y: number) => {
+          const top = 232 + 6 * Math.exp(-((ax / 7) ** 2)), bot = 257;
+          let d = smax(line2(ax, y, 0.4, -24.5, 19, -3, 1.25, 1.35), Math.max(top - z, z - bot) * 0.8, 1);
+          d = Math.min(d, cone(ax, y, z, 19, -1, 236, 18, 3, 221, 1.7, 1.4), cone(ax, y, z, 18, 0, 254, 14.5, 3, 263, 1.7, 1.3));
+          return d;
+        };
+        put(o, calc, lam);
+        put(o, cart, lam, 0.62);
+      }
+      // krikoid: arkada yüksek halka
+      if (z > 246) {
+        const ring = (ax: number, y: number) => {
+          const q = smooth(-14, 2, y), top = 260 - 12 * q, bot = 266 + 2 * q;
+          return smax(Math.abs(elli2(ax, y, 0, -8.6 + 0.6 * q, 10.6, 11.4)) - (1.5 + 1 * q), Math.max(top - z, z - bot) * 0.8, 1);
+        };
+        put(o, cric, ring);
+        put(o, cricIn, ring, 0.95);
+        if (z < 254) put(o, cric, (ax, y) => elli(ax, y, z, 6, 0.5, 247.5, 2.6, 3.4, 5.5));
+      }
+    }),
+    tube('hiyoid', smoothPath([[-20, -2, 219, 1.5], [-17, -14, 222, 1.8], [-10, -24, 224.5, 2.6], [0, -27.5, 225, 3.2], [10, -24, 224.5, 2.6], [17, -14, 222, 1.8], [20, -2, 219, 1.5]], 4), props('corticalBone', { label: 'hiyoid kemik' }), { lumen: [props('trabecularBone', { label: 'hiyoid kemik' }), 1.1] }),
+  ];
+}
 
 export function neck(): Structure[] {
   const out: Structure[] = [];
-  const pFat = props('fat');
-  const pMus = props('muscle', { comp: 'muscle' });
+  const mus = (label: string) => props('muscle', { comp: 'muscle', label, tex: { kind: 'marble', amp: 0.05, scale: 3, seed: 98 } });
+  const vein = props('blood', { comp: 'vein' });
+  const lobe = props('thyroid', { comp: 'thyroid', tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 99 } });
+  // tiroid bezi: trakeayı saran iki lob ve istmus
+  out.push(
+    structure('tiroid bezi', 243, 293, (z, o) => {
+      put(o, lobe, (ax, y, x) => {
+        const l = elli((ax - 16.6) * 0.94 + (y + 3) * 0.34, (y + 3) * 0.94 - (ax - 16.6) * 0.34, z, 0, 0, x < 0 ? 267 : 269, 7.2, 10.6, x < 0 ? 24 : 22);
+        const i = elli(ax, y, z, 0, -18.4, 278, 13, 2.8, 8);
+        return smax(smin(l, i, 5), 11.4 - hyp(ax, y + 7), 1.5);
+      });
+    }),
+  );
   for (const s of [-1, 1]) {
-    // posterior üçgen yağı
-    out.push(ellipsoid('posterior servikal yağ', { c: [s * 44, 30, 262], r: [11, 13, 30] }, pFat));
-    // SCM (yağ kılıfı ile)
-    const scm = smoothPath([[s * 56, 44, 150, 9], [s * 50, 20, 200, 10], [s * 44, -6, 250, 10.5], [s * 32, -20, 290, 8.5], [s * 20, -34, 312, 6]]);
-    // 205 mm'nin üstünü baş modeli çizer
-    out.push({ ...tube('SCM yağ kılıfı', scm.map((p) => [p[0], p[1], p[2], p[3] + 2.2] as [number, number, number, number]), pFat), zMin: 205.01 });
-    out.push({ ...tube('sternokleidomastoid', scm, pMus), zMin: 205.01 });
-    // karotis kılıfı yağı
-    out.push(tube('karotis kılıfı', smoothPath([[s * 27, 4, 312, 13], [s * 28, 6, 270, 13], [s * 29, 8, 230, 12]]), pFat));
-    // kayış kasları
-    out.push(ellipsoid('kayış kasları', { c: [s * 14, -34, 285], r: [8, 4, 30] }, pMus));
-    // tiroid lobu
-    out.push(ellipsoid('tiroid lobu', { c: [s * 19, -10, 288], r: [9, 12, 19] }, props('thyroid', { comp: 'thyroid' })));
-    // longus kolli
-    out.push(ellipsoid('longus kolli', { c: [s * 10, 24, 250], r: [6, 4, 50] }, pMus));
+    // ağız tabanı: digastrik ön karın ve geniohiyoid
+    out.push(tube('digastrik kas', smoothPath([[s * 11, -64, 211, 4], [s * 10, -47, 216, 5.4], [s * 8, -30, 221, 3.4]]), mus('digastrik kas (çene altı)')));
+    out.push(tube('geniohiyoid', smoothPath([[s * 3.6, -62, 208, 3], [s * 3.8, -45, 212, 3.7], [s * 4.4, -28, 219, 2.8]]), mus('geniohiyoid kas (çene altı)')));
+    out.push(tube('eksternal juguler ven', smoothPath([[s * 52, 14, 206, 1.7], [s * 51, 10, 240, 1.9], [s * 50, 14, 275, 2], [s * 46, 8, 300, 2]] as TubePt[]), vein));
+    out.push(ellipsoid('boyun lenf nodu', { c: [s * 38, 1, 228], r: [3, 5, 7] }, props('lymph', { comp: 'lymph', label: 'lenf nodu (normal)' })));
   }
-  out.push(ellipsoid('tiroid istmusu', { c: [0, -22, 290], r: [10, 4, 6] }, props('thyroid', { comp: 'thyroid' })));
-  // hiyoid
-  out.push(tube('hiyoid', smoothPath([[-22, -20, 238, 3], [-12, -32, 238, 3.2], [0, -36, 238, 3.4], [12, -32, 238, 3.2], [22, -20, 238, 3]]), props('corticalBone')));
-  // epiglot ve vallekula
-  out.push(ellipsoid('vallekula', { c: [0, -24, 236], r: [10, 4, 5] }, props('air')));
-  out.push(ellipsoid('epiglot', { c: [0, -18, 240], r: [9, 2, 9] }, props('cartilage')));
-  // tiroid kıkırdağı (V şekli) + larinks hava yolu
-  out.push(
-    structure('tiroid kıkırdağı', 244, 272, (z, o) => {
-      const w = z < 250 ? 18 : 20;
-      for (const s of [-1, 1]) o.push({ shape: seg(0, -42, s * w, -16, 2.2), p: props('cartilageCalc') });
-      o.push({ shape: ell(0, -24, z > 255 && z < 262 ? 3 : 7, 9), p: props('air') });
-      // vokal kordlar
-      if (z > 255 && z < 262) for (const s of [-1, 1]) o.push({ shape: seg(s * 2, -36, s * 10, -14, 2.5), p: props('muscle') });
-    }),
-  );
-  out.push(
-    structure('krikoid', 270, 280, (_z, o) => {
-      o.push({ shape: ell(0, -16, 12, 12), p: props('cartilageCalc') });
-      o.push({ shape: ell(0, -16, 9.5, 9.5), p: props('air') });
-    }),
-  );
   return out;
 }

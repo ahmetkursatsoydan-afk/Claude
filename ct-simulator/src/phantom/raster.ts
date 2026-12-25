@@ -342,6 +342,29 @@ function covField(sh: FieldShape, cov: Float32Array, i0: number, i1: number, j0:
   }
 }
 
+/** Bölmeler arasındaki ince düzlemler: işaretli fark ara değerlenir, sıfır geçişi sınırdır */
+function covPlanes(sh: FieldShape, cov: Float32Array, i0: number, i1: number, j0: number, j1: number, g: Grid): void {
+  const dx = g.dx, inv = 1 / dx, ih = 1 / sh.h, { nx, ny, a0, a1 } = sh, who = sh.who!, s = sh.s!, w = sh.g!;
+  const bw = i1 - i0 + 1, du = dx * ih, u0 = (g.x0 + i0 * dx - sh.x0) * ih;
+  for (let j = j0; j <= j1; j++) {
+    const v = (g.y0 + j * dx - sh.y0) * ih, b = Math.floor(v);
+    if (b < 0 || b >= ny - 1) continue;
+    const fv = v - b, o = b * nx, k0 = (j - j0) * bw;
+    let u = u0;
+    for (let i = 0; i < bw; i++, u += du) {
+      if (cov[k0 + i] <= 0 || u < a0 || u >= a1) continue;
+      const a = u | 0, n0 = o + a, n1 = n0 + 1, n2 = n0 + nx, n3 = n2 + 1, r = who[n0];
+      const same = who[n1] === r && who[n2] === r && who[n3] === r;
+      const s0 = s[n0], gap = w[n0];
+      if (same && s0 > gap + 1 && s[n1] > gap + 1 && s[n2] > gap + 1 && s[n3] > gap + 1) continue;
+      const s1 = who[n1] === r ? s[n1] : -s[n1], s2 = who[n2] === r ? s[n2] : -s[n2], s3 = who[n3] === r ? s[n3] : -s[n3];
+      const fu = u - a, p = s0 + (s1 - s0) * fu, q = s2 + (s3 - s2) * fu, d = Math.abs(p + (q - p) * fv);
+      const c = 0.5 - ((gap - d) / 2) * inv;
+      if (c < cov[k0 + i]) cov[k0 + i] = c <= 0 ? 0 : c;
+    }
+  }
+}
+
 const covOut = { cov: covBuf, i0: 0, i1: 0, j0: 0, j1: 0 };
 
 let accBuf = new Float32Array(1 << 16);
@@ -444,7 +467,10 @@ function shapeCoverage(sh: Shape2D, g: Grid): typeof covOut | null {
   if (sh.k === 0) covEll(sh, cov, i0, i1, j0, j1, g);
   else if (sh.k === 1) covSeg(sh, cov, i0, i1, j0, j1, g);
   else if (sh.k === 2) covBlob(sh, cov, i0, i1, j0, j1, g);
-  else covField(sh, cov, i0, i1, j0, j1, g);
+  else {
+    covField(sh, cov, i0, i1, j0, j1, g);
+    if (sh.s) covPlanes(sh, cov, i0, i1, j0, j1, g);
+  }
   covOut.cov = cov;
   covOut.i0 = i0; covOut.i1 = i1; covOut.j0 = j0; covOut.j1 = j1;
   return covOut;
@@ -570,8 +596,10 @@ export function rasterizePaints(paints: Paint[], g: Grid, buf: Float32Array[], z
             const f = 1 + (tex.grad ?? 0) * y + tex.amp * nv;
             w *= f; b *= f; io *= f;
           } else if (tex.kind === 'mottle') {
-            if (nv > (tex.thr ?? 0.3)) { w = 0.0012; b = 0; io = 0; m = 0; }
-            else { const f = 1 + 0.08 * nv; w *= f; }
+            const t = (nv - (tex.thr ?? 0.3)) / 0.09 + 0.5, f = 1 + 0.08 * nv;
+            if (t >= 1) { w = 0.0012; b = 0; io = 0; m = 0; }
+            else if (t <= 0) w *= f;
+            else { const s = 1 - t; w *= f * s; b *= s; io *= s; m *= s; }
           } else if (tex.kind === 'marble') {
             // kas içi yağ çizgilenmesi
             const t = nv < 0.12 ? 0 : nv > 0.6 ? 1 : (nv - 0.12) / 0.48;

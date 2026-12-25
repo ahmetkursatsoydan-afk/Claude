@@ -8,6 +8,7 @@ import type { PhantomConfig } from '../types';
 import { TABLE_TOP_Y } from '../types';
 import { bump, clamp, cone, elli, elli2, fieldGrid, hyp, pathNear, pchip, readField, smax, smin, smooth, sup } from '../sdf';
 import { HABITUS_FAT, THIGH_KEYS, TORSO_Z0, TORSO_Z1, VERTEBRAE, legAt, spineY, torsoAt, vert } from './common';
+import { HG, headSlice } from './skull';
 import { HEART_Z0, HEART_Z1, chambers, epicardium, heartFar, heartSlice, KG } from './heartShape';
 
 /** Gövde ızgarası; orta sütun MID (x = 0) */
@@ -231,10 +232,10 @@ export const TRUNK: TubePt[] = [[17, -46, 426, 13.4], [19, -40, 412, 13.8], [19,
 export const LPA: TubePt[] = [[16, -13, 391, 12], [28, 2, 386, 11.4], [41, 17, 385, 10.4], [50, 27, 392, 9.4], [53, 33, 406, 8.4], [55, 37, 424, 7]];
 export const RPA: TubePt[] = [[15, -12, 392, 12], [2, 0, 395, 11.4], [-14, 7, 398, 10.8], [-32, 12, 401, 10], [-45, 17, 406, 8.8], [-52, 25, 420, 7.4], [-55, 32, 436, 6]];
 export const SVC: TubePt[] = [[-27, -17, 322, 8.4], [-30, -14, 345, 9], [-32.5, -10, 375, 9.6], [-33.5, -8, 405, 10], [-33, -8, 428, 10.4]];
-export const TRACHEA: TubePt[] = [[0, -5, 280, 9], [0, 5, 300, 9.4], [0.5, 15, 325, 9.4], [1.5, 22, 350, 9.2], [2, 27, 371, 9]];
+export const TRACHEA: TubePt[] = [[0, -9, 260, 8.2], [0, -7.6, 270, 8.8], [0, -5, 280, 9], [0, 5, 300, 9.4], [0.5, 15, 325, 9.4], [1.5, 22, 350, 9.2], [2, 27, 371, 9]];
 export const RMB: TubePt[] = [[2, 27, 371, 8.2], [-11, 31, 379, 7.8], [-25, 31, 387, 7.4], [-34, 28, 398, 6], [-38, 29, 416, 5.4]];
 export const LMB: TubePt[] = [[2, 27, 371, 8], [15, 31, 381, 7], [29, 31, 391, 6.6], [40, 29, 401, 6], [47, 34, 416, 4.8]];
-export const ESO: TubePt[] = [[2, 19, 280, 5.6], [4, 26, 305, 5.8], [7, 33, 335, 6], [9, 37.5, 365, 6.2], [7, 38.5, 400, 6.4], [6, 38.5, 440, 6.6], [8, 37, 475, 6.8], [15, 31, 505, 7], [27, 23, 528, 7.4], [38, 15, 546, 8]];
+export const ESO: TubePt[] = [[0, 10, 252, 4.6], [1, 14, 265, 5.2], [2, 19, 280, 5.6], [4, 26, 305, 5.8], [7, 33, 335, 6], [9, 37.5, 365, 6.2], [7, 38.5, 400, 6.4], [6, 38.5, 440, 6.6], [8, 37, 475, 6.8], [15, 31, 505, 7], [27, 23, 528, 7.4], [38, 15, 546, 8]];
 export const AZYGOS: TubePt[] = [[-7, 38, 570, 3], [-9, 43, 520, 3.4], [-9, 43.5, 460, 3.8], [-10, 42, 400, 4.2], [-14, 35, 383, 4.4], [-25, 21, 374, 4.6], [-31, 0, 373, 4.6]];
 export const IVC: TubePt[] = [[-29, 3, 474, 11.5], [-28, 14, 494, 11.8], [-26, 21, 520, 11.8], [-24, 23, 555, 11.4], [-22, 20.5, 590, 11.2], [-20, 17, 625, 11], [-18, 14.5, 655, 10.6], [-14, 14, 690, 10], [-7, 15, 712, 9.4]];
 
@@ -259,8 +260,8 @@ const MED: [TubePt[], number][] = [
   [[[-34, 16, 392, 9], [-38, 22, 420, 9]], 0],
   // karaciğer üstü alt ana toplardamar ve kalp-diyafram açılarındaki yağ
   [[[-28, 4, 480, 14], [-27, 16, 500, 14]], 0],
-  [[[-34, -48, 494, 17], [-40, -44, 520, 20]], 0],
-  [[[62, -50, 498, 14], [54, -46, 520, 20]], 0],
+  [[[-14, -55, 484, 9], [-20, -60, 500, 5]], 0],
+  [[[52, -55, 492, 10], [46, -60, 506, 5]], 0],
 ];
 
 /** Mediasten (akciğerlerin arasındaki dolu bölge): z kesiti için düzlem fonksiyonu */
@@ -441,12 +442,16 @@ function ribField(z: number, r: Float32Array, bone: Float32Array, cart: Float32A
   }
 }
 
+export const NAVEL_Z = 692;
 /** Deri yüzeyi (vücut yapısı ölçekli); kesit fasya ile aynı çerçevededir, sırt masada düzleşir. */
 export function skinField(s: TorsoSlice, habitus: PhantomConfig['habitus'], dy: number): Float32Array {
   const k = HABITUS_FAT[habitus], L = torsoAt(clamp(s.z, TORSO_Z0, TORSO_Z1), 1)!.muscle;
   const fa = FAT(s.z, 1), fl = FAT(s.z, 2), fp = FAT(s.z, 3);
   const back = TABLE_TOP_Y + 2 - dy;
   // kalça yarığı: iki kalçanın derisi orta hatta birbirine yaslanır
+  const navel = Math.sqrt(Math.max(0, 1 - ((s.z - NAVEL_Z) / 9) ** 2)), yNavel = L.cy - L.ry - fa * k - 1;
+  // çene altı: boyun derisi baş yüzeyiyle kaynaşır
+  const hd = s.z < 248 ? headSlice(s.z).skin : null, hOff = 1.3 * Math.max(0, s.z - 234);
   const depth = 40 * smooth(852, 912, s.z), yTop = L.cy + L.ry + fp * k + 2 - depth;
   return half((ax, y, i) => {
     let d = s.f[i];
@@ -456,11 +461,19 @@ export function skinField(s: TorsoSlice, habitus: PhantomConfig['habitus'], dy: 
       d = smax(d - ((fl * (1 - wy) + (ny < 0 ? fa : fp) * wy) * k + 2), y - back, 7);
       return smax(d, -c, 5);
     }
+    if (hd) {
+      const t = readField(HG, hd, ax, y) + hOff - (k - 1) * 3.4;
+      const wy = clamp((y - L.cy) / L.ry, -1, 1) ** 2;
+      return smin(d - (fl * (1 - wy) + (y < L.cy ? fa : fp) * wy) * k - 2, t, 10);
+    }
     if (d > 70 || d < -20) return d;
     const nx = ax / L.rx / L.rx, ny = (y - L.cy) / L.ry / L.ry, q = nx * nx + ny * ny + 1e-9;
     const wy = (ny * ny) / q;
     const t = (fl * (1 - wy) + (ny < 0 ? fa : fp) * wy) * k + 2;
-    return smax(d - t, y - back, 7);
+    const v = smax(d - t, y - back, 7);
+    if (navel <= 0 || ax > 22 || y > 0) return v;
+    // göbek çukuru
+    return smax(v, -hyp((ax / (5.4 * navel)) * 5, ((y - yNavel) / (0.42 * fa * k + 3)) * 5) + 5, 3);
   });
 }
 

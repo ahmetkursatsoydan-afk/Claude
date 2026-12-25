@@ -59,6 +59,14 @@ export interface FieldShape {
   a1: number;
   b0: number;
   b1: number;
+  /**
+   * Bölmeli alan (kas paketi): `who` düğümdeki bölme, `s` en yakın iki bölmenin uzaklık farkı,
+   * `g` aralarında boş kalan düzlemin kalınlığı (mm). Sınır, ızgaradan bağımsız olarak piksel
+   * düzeyinde hesaplanır.
+   */
+  who?: Uint8Array;
+  s?: Float32Array;
+  g?: Float32Array;
 }
 export type Shape2D = EllShape | SegShape | BlobShape | FieldShape;
 

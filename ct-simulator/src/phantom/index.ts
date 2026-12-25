@@ -7,8 +7,7 @@
  */
 import { PhantomModel } from './raster';
 import type { EllShape, Paint, PhantomConfig, Shape2D, Structure } from './types';
-import { HABITUS_FAT, habitusShift, torsoAt, type TorsoLayers } from './anatomy/common';
-import { ell } from './primitives';
+import { HABITUS_FAT, habitusShift, torsoAt } from './anatomy/common';
 import { arms, bodyWall, fissures, diaphragm, legs } from './anatomy/body';
 import { spine } from './anatomy/spine';
 import { airways, esophagus, greatVessels, heart, lungTrees, lymphNodes, thoraxBones } from './anatomy/thorax';
@@ -16,7 +15,7 @@ import { abdomen, kidneys, retroperitoneum } from './anatomy/abdomen';
 import { bowel } from './anatomy/bowel';
 import { pelvis, sacrum } from './anatomy/pelvis';
 import { head } from './anatomy/head';
-import { neck } from './anatomy/neck';
+import { larynx, neck } from './anatomy/neck';
 import { table } from './anatomy/table';
 import { implants } from './anatomy/implants';
 
@@ -35,40 +34,35 @@ function shifted(sh: Shape2D, dy: number): Shape2D {
 
 /**
  * Gövde içi yapıları vücut yapısına uydurur: kalın sırt yağında iç organlar gövdeyle birlikte
- * öne kayar; `layer` verilirse yapı o katmanın (kas/boşluk/deri altı) dışına taşamaz.
+ * öne kayar.
  */
-function fit(list: Structure[], cfg: PhantomConfig, layer?: (L: TorsoLayers, z: number) => EllShape): Structure[] {
+function fit(list: Structure[], cfg: PhantomConfig): Structure[] {
   const k = HABITUS_FAT[cfg.habitus];
   return list.map((s) => {
     const buf: Paint[] = [];
     return {
       ...s,
       emit(z: number, out: Paint[]) {
-        const L = torsoAt(z, k);
-        if (!L) return s.emit(z, out);
-        const dy = habitusShift(z, k);
-        const w = layer ? layer(L, z) : undefined;
+        const dy = torsoAt(z, k) ? habitusShift(z, k) : 0;
+        if (!dy) return s.emit(z, out);
         buf.length = 0;
         s.emit(z, buf);
         for (const p of buf) {
-          const q: Paint = dy ? { ...p, shape: shifted(p.shape, dy) } : p;
+          const q: Paint = { ...p, shape: shifted(p.shape, dy) };
           const move = (c: NonNullable<Paint['clip']>) => c.map((h) => ({ ...h, d: h.d + h.ny * dy }));
-          if (dy && p.clip) q.clip = move(p.clip);
+          if (p.clip) q.clip = move(p.clip);
           const moveAll = (l: NonNullable<Paint['group']>) => l.map((g) => ({ shape: shifted(g.shape, dy), clip: g.clip && move(g.clip) }));
-          if (dy && p.group) q.group = moveAll(p.group);
-          if (dy && p.hole) q.hole = moveAll(p.hole);
-          if (dy && p.within) q.within = shifted(p.within, dy) as EllShape;
-          if (dy && p.pick) q.pick = (x, y) => p.pick!(x, y - dy);
-          if (dy && p.pickName) q.pickName = (x, y) => p.pickName!(x, y - dy);
-          if (w && !q.within) out.push({ ...q, within: w });
-          else out.push(q);
+          if (p.group) q.group = moveAll(p.group);
+          if (p.hole) q.hole = moveAll(p.hole);
+          if (p.within) q.within = shifted(p.within, dy) as EllShape;
+          if (p.pick) q.pick = (x, y) => p.pick!(x, y - dy);
+          if (p.pickName) q.pickName = (x, y) => p.pickName!(x, y - dy);
+          out.push(q);
         }
       },
     };
   });
 }
-const toEll = (e: TorsoLayers['skin'], grow = 0) => ell(e.cx, e.cy, e.rx + grow, e.ry + grow, 0, e.n);
-const inSkin = (L: TorsoLayers) => toEll(L.fat, -2);
 
 export function buildPhantom(cfg: PhantomConfig): PhantomModel {
   const h = head(cfg);
@@ -81,7 +75,7 @@ export function buildPhantom(cfg: PhantomConfig): PhantomModel {
     ...moving(fit(fissures(), cfg), 0.6),
     ...moving(fit(lungTrees(cfg), cfg), 0.6),
     ...moving(fit(diaphragm(cfg), cfg), 1),
-    ...fit(neck(), cfg, inSkin),
+    ...fit(neck(), cfg),
     ...moving(fit(retroperitoneum(), cfg), 0.7),
     ...moving(fit(kidneys(), cfg), 0.7),
     ...moving(fit(bowel(), cfg), 0.6),
@@ -98,6 +92,7 @@ export function buildPhantom(cfg: PhantomConfig): PhantomModel {
     ...h.bone,
     ...h.brain,
     ...h.face,
+    ...fit(larynx(), cfg),
     ...fit(implants(cfg), cfg),
   ];
   const model = new PhantomModel(s);

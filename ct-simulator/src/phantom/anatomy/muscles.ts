@@ -3,7 +3,7 @@
  * tohum alanına göre paylaştırılır. Komşu kaslar arasında ince yağ düzlemi kalır; hiçbir kasın
  * ulaşmadığı yerler (koltuk altı, kas araları) yağdır.
  */
-import { bump, clamp, cone, elli, elli2, fieldShape, line2, pathNear, pchip, smax, smooth } from '../sdf';
+import { bump, clamp, cone, elli, elli2, fieldShape, line2, pathNear, pchip, smax, smin, smooth } from '../sdf';
 import type { FieldShape } from '../types';
 import { spineY, torsoAt, type Vertebra } from './common';
 import { MUSCLE_TABS } from './muscleTables';
@@ -75,7 +75,7 @@ const PEC_L = pchip([[300, 122], [318, 134], [335, 144], [350, 138], [366, 127],
 const PMIN = pchip([[314, 30, 90, 6], [345, 17, 107, 10], [368, 10.5, 121, 13], [400, 9.4, 131, 12]]);
 const SERR = pchip([[322, 34, 104], [380, 40, 119], [430, 54, 123], [480, 74, 121], [506, 88, 112]]);
 const LAT_UP = pchip([[348, 64, 82, 7], [380, 52, 92, 13], [410, 43, 97, 12], [440, 35, 98, 11], [480, 25, 95, 9.5], [520, 19, 87, 8.5], [565, 16, 77, 7], [610, 15, 63, 5], [655, 17, 46, 3]]);
-const TRAP = pchip([[200, 26, 7], [250, 52, 10], [285, 104, 12], [300, 116, 10], [320, 100, 9], [350, 82, 8], [380, 68, 7.5], [420, 52, 6.5], [460, 36, 5.5], [500, 20, 4.5], [530, 8, 2.5]]);
+const TRAP = pchip([[200, 20, 3.6], [235, 34, 4.6], [255, 50, 6.4], [272, 76, 9], [286, 104, 11.5], [300, 116, 10], [320, 100, 9], [350, 82, 8], [380, 68, 7.5], [420, 52, 6.5], [460, 36, 5.5], [500, 20, 4.5], [530, 8, 2.5]]);
 const TERES: Record<Arms, number[][]> = {
   up: [[118, 86, 452, 7], [131, 77, 412, 11.5], [143, 62, 372, 12], [150, 42, 338, 9]],
   down: [[80, 100, 446, 7], [102, 91, 412, 12], [124, 74, 376, 12.5], [146, 46, 344, 9]],
@@ -144,11 +144,13 @@ const chest = (arms: Arms): Seed[] => [
   {
     name: 'trapezius', z0: 200, z1: 530,
     at: (z) => {
-      const X = TRAP(z, 1), T = TRAP(z, 2), cy = torsoAt(Math.max(206, z), 1)!.muscle.cy;
+      const X = TRAP(z, 1), T = TRAP(z, 2), cy = torsoAt(Math.max(206, z), 1)!.muscle.cy, front = cy + 14 - 24 * smooth(248, 296, z);
       return (p) => {
-        if (p.y < cy - 10 && z > 296) return 20;
+        if (p.y < front) return 20;
         const t = p.x / X;
-        return t >= 1 ? 20 : Math.max(p.f, -p.f - T * Math.sqrt(1 - t * t * t * t), 1.4 - p.x);
+        // ön kenarda incelerek biter
+        const e = z > 296 ? 1 : Math.sqrt(clamp((p.y - front) / 26, 0, 1));
+        return t >= 1 ? 20 : Math.max(p.f, -p.f - T * e * Math.sqrt(1 - t * t * t * t), 1.4 - p.x);
       };
     },
   },
@@ -349,7 +351,7 @@ export function trunkPack(z: number, arms: Arms, extra?: (z: number) => Seed[]):
   const pel = pelvisSlice(z)?.bone;
   const fn = list.map((q) => q.at(z));
   const { nx: NX, ny: NY, h, y0 } = TG;
-  const d = new Float32Array(NX * NY), who = new Uint8Array(NX * NY), cy = cageCy(z);
+  const d = new Float32Array(NX * NY), who = new Uint8Array(NX * NY), df = new Float32Array(NX * NY).fill(12), gp = new Float32Array(NX * NY).fill(1.3), cy = cageCy(z);
   // leğen ve uylukta kaslar komşularına kadar genişler; sırt kaslarının arası neredeyse bitişiktir
   const grow = list.map((q) => (q.name.includes('sırt kas') || q.name === 'multifidus' ? 1.2 : z > 760 && q.inner ? 2.4 * smooth(760, 800, z) : z < 300 && q.inner ? 1 : 0));
   const back = list.map((q) => q.name.includes('sırt kas') || q.name === 'multifidus');
@@ -367,11 +369,12 @@ export function trunkPack(z: number, arms: Arms, extra?: (z: number) => Seed[]):
         p.f = s.f[i];
         p.r = s.r[i];
         p.phi = (Math.atan2(p.x, y - cy) * 180) / Math.PI;
-        let q0 = 1e9, q1 = 1e9, w1 = 0;
-        const wave = 1.1 * Math.sin(p.x * 0.21 + y * 0.33 + z * 0.02);
+        let q0 = 1e9, q1 = 1e9, w1 = 0, qb = 20;
+        const wave = (z < 300 ? 0.25 : 1.1) * Math.sin(p.x * 0.21 + y * 0.33 + z * 0.02);
         for (let k = 0; k < fn.length; k++) {
           let q = fn[k](p);
           if (q > 15) continue;
+          if (back[k]) qb = smin(qb, q, 11);
           q += (k & 1 ? wave : -wave) * 0.5 - grow[k];
           if (rim > q && !list[k].inner) q = rim;
           if (q < q0) {
@@ -384,16 +387,19 @@ export function trunkPack(z: number, arms: Arms, extra?: (z: number) => Seed[]):
             w1 = k;
           }
         }
-        // komşu kaslar arasında ~1,3 mm yağ düzlemi
-        const gap = back[w] && back[w1] ? 0.5 : 1.3;
-        v = Math.max(e, q0, (gap - (q1 - q0)) / 2);
+        // komşu kaslar arasında ~1,3 mm yağ düzlemi (`covPlanes` piksel düzeyinde çizer)
+        gp[i] = gp[m - a] = back[w] && back[w1] ? 0.6 : 1.3;
+        df[i] = df[m - a] = Math.min(12, q1 - q0);
+        // sırt kasları ortak kılıfı doldurur: aralarındaki girintiler kapanır
+        v = Math.max(e, back[w] ? Math.min(q0, qb - 0.6) : q0);
       }
       d[i] = d[m - a] = v;
       who[i] = who[m - a] = w;
     }
   }
+  const shape = fieldShape(TG, d);
   const out = {
-    shape: fieldShape(TG, d),
+    shape: shape && { ...shape, who, s: df, g: gp },
     nameAt: (x: number, y: number) => {
       const a = clamp(Math.round((x - TG.x0) / h), 0, NX - 1), b = clamp(Math.round((y - y0) / h), 0, NY - 1);
       return list[who[b * NX + a]]?.name ?? 'gövde kasları';

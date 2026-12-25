@@ -280,7 +280,7 @@ function face(cfg: PhantomConfig): Structure[] {
     out.push(ellipsoid('stiloid çıkıntı', axisEllipsoid([s * 46, 22, 166], [s * -0.2, -0.24, 0.95], [16, 1.5, 1.5]), pCort));
   }
   // nazofarinks → orofarinks → hipofarinks
-  const pharynx: TubePt[] = smoothPath([[0, -5, 147, 7.6], [0, 1, 154, 9], [0, 4, 168, 8], [0, 5, 190, 7.5], [0, 2, 210, 8], [0, -4, 230, 8.5], [0, -10, 246, 7]]);
+  const pharynx: TubePt[] = smoothPath([[0, -5, 147, 7.6], [0, 1, 154, 9], [0, 4, 168, 8], [0, 5, 190, 7.5], [0, 3, 208, 7.4], [0, 0, 222, 7.2]]);
   out.push(tube('farinks duvarı', pharynx.map((p) => [p[0], p[1] + 1, p[2], p[3] + 3.4] as TubePt), props('softTissue', { label: 'farinks duvarı' })));
   out.push(tube('farinks', pharynx, air('farinks')));
   // çene
