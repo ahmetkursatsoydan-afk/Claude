@@ -3,7 +3,7 @@
  * tohum alanına göre paylaştırılır. Komşu kaslar arasında ince yağ düzlemi kalır; hiçbir kasın
  * ulaşmadığı yerler (koltuk altı, kas araları) yağdır.
  */
-import { bump, clamp, cone, elli, elli2, fieldShape, line2, pathNear, pchip, smax, smin, smooth } from '../sdf';
+import { bump, clamp, cone, elli, elli2, fieldShape, hyp, line2, pathNear, pchip, smax, smin, smooth } from '../sdf';
 import type { FieldShape } from '../types';
 import { spineY, torsoAt, type Vertebra } from './common';
 import { MUSCLE_TABS } from './muscleTables';
@@ -202,8 +202,17 @@ const chest = (arms: Arms): Seed[] => [
     },
   },
   {
-    name: 'deltoid (omuz kası)', z0: 262, z1: 356,
+    name: 'deltoid (omuz kası)', z0: 262, z1: arms === 'up' ? 356 : 380,
     at: (z) => {
+      if (arms === 'down') {
+        // humerus başından cisme: kol eksenini önden, yandan ve arkadan saran kabuk
+        const t = clamp((z - 318) / 34.8, 0, 1), u = Math.max(0, z - 352.8) / 27.2;
+        const ax = 168 + 13.6 * t + 14.4 * u, ay = 40 + 27.6 * t + 10.4 * u, ri = 25.5 - 6 * t, top = Math.sqrt(Math.max(0, 1 - (Math.max(0, 300 - z) / 34) ** 2));
+        return (p) => {
+          const q = hyp(p.x - ax, p.y - ay);
+          return Math.max(q - 46 * top, z > 292 ? ri - q : -9, ax - 20 + 12 * smooth(318, 352, z) - p.x);
+        };
+      }
       // köprücük kemiğinin dış ucundan akromiyona: omuz başını önden, yandan ve arkadan sarar
       const zc = arms === 'up' ? 304 : 322;
       return (p) => Math.max(elli(p.x, p.y, z, 168, 41, zc, 54, 52, 58), -elli(p.x, p.y, z, 166, 39.5, zc + 3, 30, 29, 32), 118 + 16 * smooth(14, 40, p.y) - p.x);
@@ -219,7 +228,21 @@ const chest = (arms: Arms): Seed[] => [
     at: (z) => (p) => Math.min(cone(p.x, p.y, z, 26, -17, 258, 46, 0, 281, 2.2, 2.4), cone(p.x, p.y, z, 46, 0, 281, 76, 34, 291, 2.4, 2.8), cone(p.x, p.y, z, 76, 34, 291, 106, 62, 296, 2.8, 3.4)),
   },
   {
-    name: 'kol kasları', z0: 262, z1: 352,
+    name: 'biseps ve korakobrakiyalis', z0: 306, z1: arms === 'down' ? 380 : 306,
+    at: (z) => {
+      const t = smooth(306, 352, z);
+      return (p) => elli2(p.x, p.y, 138 + 27 * t + 0.62 * Math.max(0, z - 352), 10 + 34 * t + 0.5 * Math.max(0, z - 352), 5 + 9 * t, 5 + 6.5 * t);
+    },
+  },
+  {
+    name: 'triseps', z0: 326, z1: arms === 'down' ? 380 : 326,
+    at: (z) => {
+      const t = smooth(326, 356, z);
+      return (p) => elli2(p.x, p.y, 150 + 18 * t + 0.62 * Math.max(0, z - 352), 62 + 26 * t + 0.4 * Math.max(0, z - 352), 5 + 10 * t, 5 + 7 * t);
+    },
+  },
+  {
+    name: 'kol kasları', z0: 262, z1: arms === 'up' ? 352 : 262,
     at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x),
   },
   {

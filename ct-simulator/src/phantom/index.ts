@@ -8,7 +8,8 @@
 import { PhantomModel } from './raster';
 import type { EllShape, Paint, PhantomConfig, Shape2D, Structure } from './types';
 import { HABITUS_FAT, habitusShift, torsoAt } from './anatomy/common';
-import { arms, bodyWall, fissures, diaphragm, legs } from './anatomy/body';
+import { bodyWall, fissures, diaphragm } from './anatomy/body';
+import { arms, legs } from './anatomy/limbs';
 import { spine } from './anatomy/spine';
 import { airways, esophagus, greatVessels, heart, lungTrees, lymphNodes, thoraxBones } from './anatomy/thorax';
 import { abdomen, kidneys, retroperitoneum } from './anatomy/abdomen';

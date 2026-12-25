@@ -116,8 +116,8 @@ export function pelvicOrgans(): Structure[] {
   out.push(ellipsoid('prostat kalsifikasyonu', { c: [3, -8, 895], r: [1.5, 1.5, 1.5] }, props('cartilageCalc')));
   for (const s of [-1, 1]) {
     out.push(tube('seminal vezikül', smoothPath([[s * 3, 9, 884, 3], [s * 10, 12, 879, 5], [s * 20, 14, 873, 5.4], [s * 29, 15, 868, 4]]), props('water', { tex: { kind: 'noise', amp: 0.03, scale: 2.4, seed: 96 } })));
-    out.push(tube('spermatik kord', smoothPath([[s * 56, -56, 862, 5], [s * 38, -72, 890, 6], [s * 26, -76, 930, 6.4]]), props('fatDirty')));
-    out.push(tube('spermatik kord', smoothPath([[s * 56, -55, 862, 1.4], [s * 38, -71, 890, 1.8], [s * 26, -75, 930, 2]]), props('softTissue', { label: 'spermatik kord' })));
+    out.push(tube('spermatik kord', smoothPath([[s * 56, -56, 862, 5], [s * 38, -69, 888, 6], [s * 27, -67, 912, 5]]), props('fatDirty')));
+    out.push(tube('spermatik kord', smoothPath([[s * 56, -55, 862, 1.4], [s * 38, -68, 888, 1.8], [s * 27, -66, 912, 1.8]]), props('softTissue', { label: 'spermatik kord' })));
   }
   return out;
 }

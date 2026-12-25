@@ -159,6 +159,8 @@ export interface TorsoLayers {
 
 export const TORSO_Z0 = 205;
 export const TORSO_Z1 = 972;
+/** Uylukların ayrıntılı kas kesitiyle çizildiği alt sınır (taranabilen en alt düzey) */
+export const THIGH_Z1 = 1104;
 
 function inset(e: Ell, ant: number, lat: number, post: number): Ell {
   return { cx: e.cx, cy: e.cy + (ant - post) / 2, rx: e.rx - lat, ry: e.ry - (ant + post) / 2, n: e.n };

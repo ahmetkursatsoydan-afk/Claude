@@ -7,7 +7,7 @@ import type { TubePt } from '../primitives';
 import type { PhantomConfig } from '../types';
 import { TABLE_TOP_Y } from '../types';
 import { bump, clamp, cone, elli, elli2, fieldGrid, hyp, pathNear, pchip, readField, smax, smin, smooth, sup } from '../sdf';
-import { HABITUS_FAT, THIGH_KEYS, TORSO_Z0, TORSO_Z1, VERTEBRAE, legAt, spineY, torsoAt, vert } from './common';
+import { HABITUS_FAT, THIGH_KEYS, TORSO_Z0, TORSO_Z1, VERTEBRAE, armPath, legAt, spineY, torsoAt, vert } from './common';
 import { HG, headSlice } from './skull';
 import { HEART_Z0, HEART_Z1, chambers, epicardium, heartFar, heartSlice, KG } from './heartShape';
 
@@ -39,8 +39,11 @@ export type Arms = PhantomConfig['arms'];
 /** Omuz başı ve kol kökünün kas yüzeyi (kolların durumuna göre) */
 const SHOULDER: Record<Arms, { cap: number[]; arm: number[][] }> = {
   up: { cap: [136, 39, 305, 60, 39, 37], arm: [[166, 44, 309, 41.5], [153, 57, 268, 34], [150, 58, 250, 33], [132, 65, 150, 30]] },
-  down: { cap: [134, 42, 320, 56, 36, 38], arm: [[160, 50, 314, 35], [184, 66, 350, 34], [196, 78, 380, 33]] },
+  // kol gövdenin yanında: kökü kol borusunun kas yüzeyiyle aynıdır, böylece ek yeri görünmez
+  down: { cap: [138, 42, 318, 48, 34, 33], arm: armPath({ arms: 'down' }).slice(0, 3).map(([x, y, z, r]) => [x, y, z, r - 10]) },
 };
+/** Kollar yandayken kolun gövde alanından ayrıldığı düzey */
+export const ARM_SPLIT = 372;
 function shoulder(arms: Arms): (ax: number, y: number, z: number) => number {
   const { cap: c, arm } = SHOULDER[arms];
   return (x, y, z) => {
@@ -49,8 +52,8 @@ function shoulder(arms: Arms): (ax: number, y: number, z: number) => number {
       const a = arm[i], b = arm[i + 1];
       d = smin(d, cone(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]), 14);
     }
-    // koltuk altının altında kol gövdeden ayrılır
-    return d + 1.4 * Math.max(0, z - 332);
+    // kollar yukarıdayken omuz, koltuk altının altında biter
+    return arms === 'up' ? d + 1.4 * Math.max(0, z - 332) : d;
   };
 }
 
@@ -64,19 +67,19 @@ function fascia(z: number, arms: Arms): (ax: number, y: number) => number {
   const lat = 5 * bump(z, 384, 40);
   // boyunda deri altı yağ incedir: kaslar yüzeye yaklaşır
   const slim = 3 * (1 - smooth(262, 285, z));
-  const sh = z > 268 && z < 372 ? shoulder(arms) : null;
+  const sh = z > 268 && z < ARM_SPLIT ? shoulder(arms) : null, sk = arms === 'up' ? 18 : 18 - 14 * smooth(335, ARM_SPLIT, z);
   // uyluk kökleri gövdeyle kaynaşır
-  const lg = z > 876 ? legAt(Math.max(THIGH_KEYS[0][0], z))! : null, lr = lg ? lg.r - 18 - 30 * (1 - smooth(876, 904, z)) : 0;
+  const lg = z > 846 ? legAt(Math.max(THIGH_KEYS[0][0], z))! : null, lr = lg ? lg.r - 18 - 30 * (1 - smooth(846, 916, z)) : 0, lk = 16 - 12 * smooth(925, 968, z);
   return (ax, y) => {
     const dy = y - m.cy;
-    let d = sup(ax, dy, m.rx, m.ry, dy > 0 ? nB : nF) - slim;
-    if (d > -34) {
+    let d = z > 958 ? hyp(ax, dy) + 4 * (z - 958) - Math.max(0, m.rx) : sup(ax, dy, m.rx, m.ry, dy > 0 ? nB : nF) - slim;
+    if (d > -34 && z < 900) {
       if (dy < 0) d -= pec * bump(ax, 80, 36) * smooth(-10, -45, dy) - stern * bump(ax, 0, 15) * smooth(-40, -70, dy);
       else d += groove * bump(ax, 0, 10) * smooth(40, 80, dy) - para * bump(ax, 34, 20) * smooth(40, 80, dy);
       if (ax > 96) d -= lat * smooth(96, 132, ax) * bump(dy, 26, 36);
     }
-    if (sh) d = smin(d, sh(ax, y, z), 18);
-    if (lg) d = smin(d, hyp(ax - lg.cx, y - lg.cy) - lr, 16);
+    if (sh) d = smin(d, sh(ax, y, z), sk);
+    if (lg) d = smin(d, hyp(ax - lg.cx, y - lg.cy) - lr, lk);
     return d;
   };
 }
@@ -95,7 +98,10 @@ const FAT = pchip([
   [720, 24, 28, 14],
   [780, 24, 27, 16],
   [860, 22, 26, 18],
-  [935, 20, 24, 18],
+  [900, 20, 23, 17.6],
+  [940, 18, 19.5, 17],
+  [972, 16.5, 16.5, 16.5],
+  [1104, 13.9, 13.9, 13.9],
 ]);
 
 /* ------------------------------------------------------------------------ */
@@ -122,8 +128,11 @@ const CAGE = pchip([
   [820, 80, -57, 90, 14],
   [850, 62, -54, 94, 18],
   [880, 54, -48, 97, 22],
-  [925, 38, -26, 88, 28],
+  [925, 30, -20, 80, 28],
+  [940, 10, 8, 52, 28],
 ]);
+/** Karın/leğen boşluğunun alt ucu */
+export const CAVITY_Z1 = 938;
 /** Arka iç oluk: omurganın yanında iç yüz öne gelir [z, derinlik, x0, x1] */
 const GUTTER = pchip([
   [290, 5, 6, 40],
@@ -455,11 +464,14 @@ export function skinField(s: TorsoSlice, habitus: PhantomConfig['habitus'], dy: 
   const navel = Math.sqrt(Math.max(0, 1 - ((s.z - NAVEL_Z) / 9) ** 2)), yNavel = L.cy - L.ry - fa * k - 1;
   // çene altı: boyun derisi baş yüzeyiyle kaynaşır
   const hd = s.z < 248 ? headSlice(s.z).skin : null, hOff = 1.3 * Math.max(0, s.z - 234);
-  const depth = 40 * smooth(852, 912, s.z), yTop = L.cy + L.ry + fp * k + 2 - depth;
+  // kasığın altında bu yarık öne doğru uzar ve uyluklar ayrılır
+  const depth = 40 * smooth(852, 912, s.z) + 150 * smooth(944, 984, s.z), yBack = L.cy + Math.max(L.ry, 20) + fp * k + 2, yTop = yBack - depth;
+  // kollar yandayken kolun derisi altındaki yağ gövdeninkinden incedir
+  const armFat = s.arms === 'down' && s.z > 262 && s.z < ARM_SPLIT ? 1 : 0;
   return half((ax, y, i) => {
     let d = s.f[i];
     if (depth > 1 && ax < 24) {
-      const c = y > yTop ? ax - 0.5 - 0.12 * (y - yTop) : hyp(ax, y - yTop) - 0.5;
+      const c = y > yTop ? ax - 0.5 - 0.12 * Math.max(0, Math.min(y - yTop, y - yBack + 40)) : hyp(ax, y - yTop) - 0.5;
       const nx = ax / L.rx / L.rx, ny = (y - L.cy) / L.ry / L.ry, q = nx * nx + ny * ny + 1e-9, wy = (ny * ny) / q;
       d = smax(d - ((fl * (1 - wy) + (ny < 0 ? fa : fp) * wy) * k + 2), y - back, 7);
       return smax(d, -c, 5);
@@ -472,7 +484,8 @@ export function skinField(s: TorsoSlice, habitus: PhantomConfig['habitus'], dy: 
     if (d > 70 || d < -20) return d;
     const nx = ax / L.rx / L.rx, ny = (y - L.cy) / L.ry / L.ry, q = nx * nx + ny * ny + 1e-9;
     const wy = (ny * ny) / q;
-    const t = (fl * (1 - wy) + (ny < 0 ? fa : fp) * wy) * k + 2;
+    let t = (fl * (1 - wy) + (ny < 0 ? fa : fp) * wy) * k + 2;
+    if (armFat) t += (8 * k + 2 - t) * smooth(140, 172, ax);
     const v = smax(d - t, y - back, 7);
     if (navel <= 0 || ax > 22 || y > 0) return v;
     // göbek çukuru
