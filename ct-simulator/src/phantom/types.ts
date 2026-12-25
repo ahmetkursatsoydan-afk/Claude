@@ -45,7 +45,7 @@ export interface BlobShape {
 }
 export type Shape2D = EllShape | SegShape | BlobShape;
 
-export type TextureKind = 'noise' | 'trab' | 'lung' | 'mottle' | 'gyri';
+export type TextureKind = 'noise' | 'trab' | 'lung' | 'mottle' | 'gyri' | 'marble' | 'septa';
 export interface Texture {
   kind: TextureKind;
   amp: number;
@@ -77,6 +77,8 @@ export interface PaintProps {
   /** yalnızca mevcut su-kanalı değeri bu eşiğin üstündeyse boya */
   maskMinW?: number;
   opacity?: number;
+  /** "bu ne?" sorgusunda yapı adı yerine gösterilecek ad */
+  label?: string;
 }
 
 export interface Paint {
@@ -85,6 +87,10 @@ export interface Paint {
   clip?: HalfPlane[];
   /** yalnızca bu (süper)elipsin içinde çiz */
   within?: EllShape;
+  /** piksel başına doku seçici (ör. korteks kıvrımları); null → boyama yapılmaz */
+  pick?: (x: number, y: number) => Ch4 | null;
+  /** pick kullanan boyalarda "bu ne?" sorgusunun adı */
+  pickName?: (x: number, y: number) => string | null;
 }
 
 export interface Structure {

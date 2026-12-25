@@ -25,6 +25,8 @@ export interface PropOpts {
   maskMaxW?: number;
   maskMinW?: number;
   opacity?: number;
+  /** "bu ne?" sorgusunda gösterilecek ad */
+  label?: string;
 }
 
 export function props(tissue: TissueId, o: PropOpts = {}): PaintProps {
@@ -340,6 +342,58 @@ export function tube(name: string, pts: TubePt[], p: PaintProps, o: TubeOpts = {
       tubeSections(pts, z, -o.lumen[1], shapes, clips, o.caps ?? true, o.maxElong);
       for (let i = 0; i < shapes.length; i++) out.push({ shape: shapes[i], p: o.lumen[0], clip: clips[i] });
     }
+  });
+}
+
+/**
+ * Dallanan ağaç (binlerce kısa tüp): parçalar tek yapıda, z kovalarına ayrılmış sıkışık
+ * dizilerde tutulur; ayrı ayrı `tube` yapılarına göre çok daha az bellek kullanır.
+ */
+export function tubeTree(name: string, segs: { pts: TubePt[]; lumen?: number }[], p: PaintProps, lumen?: PaintProps): Structure {
+  const B = 5;
+  let zMin = Infinity, zMax = -Infinity;
+  for (const s of segs)
+    for (const q of s.pts) {
+      zMin = Math.min(zMin, q[2] - q[3]);
+      zMax = Math.max(zMax, q[2] + q[3]);
+    }
+  const buckets: number[][] = Array.from({ length: Math.floor((zMax - zMin) / B) + 1 }, () => []);
+  segs.forEach((s, i) => {
+    let a = Infinity, b = -Infinity;
+    for (const q of s.pts) {
+      a = Math.min(a, q[2] - q[3]);
+      b = Math.max(b, q[2] + q[3]);
+    }
+    for (let k = Math.floor((a - zMin) / B); k <= Math.min(buckets.length - 1, Math.floor((b - zMin) / B)); k++) buckets[k].push(i);
+  });
+  const shapes: Shape2D[] = [];
+  const clips: (HalfPlane[] | undefined)[] = [];
+  return structure(name, zMin, zMax, (z, out) => {
+    const list = buckets[Math.max(0, Math.min(buckets.length - 1, Math.floor((z - zMin) / B)))];
+    for (const pass of lumen ? [0, 1] : [0])
+      for (const i of list) {
+        const s = segs[i];
+        if (pass && !s.lumen) continue;
+        shapes.length = 0;
+        clips.length = 0;
+        tubeSections(s.pts, z, pass ? -s.lumen! : 0, shapes, clips);
+        for (let k = 0; k < shapes.length; k++) out.push({ shape: shapes[k], p: pass ? lumen! : p, clip: clips[k] });
+      }
+  });
+}
+
+const CORTICAL = new Set(['corticalBone', 'denseBone']);
+/**
+ * Birbirine kaynaşan kemik parçaları: önce tüm parçaların korteksi, sonra tüm iç kısımları
+ * boyanır → parçaların birleştiği yerde iç içe korteks çizgileri kalmaz.
+ */
+export function mergeBones(name: string, parts: Structure[]): Structure {
+  const tmp: Paint[] = [];
+  return structure(name, Math.min(...parts.map((p) => p.zMin)), Math.max(...parts.map((p) => p.zMax)), (z, out) => {
+    tmp.length = 0;
+    for (const p of parts) if (z >= p.zMin && z <= p.zMax) p.emit(z, tmp);
+    for (const q of tmp) if (CORTICAL.has(q.p.tissue)) out.push(q);
+    for (const q of tmp) if (!CORTICAL.has(q.p.tissue)) out.push(q);
   });
 }
 

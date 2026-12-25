@@ -6,11 +6,13 @@
  * olarak üretilmiş yaklaşık bir anatomik modeldir.
  */
 import { PhantomModel } from './raster';
-import type { PhantomConfig, Structure } from './types';
-import { arms, bodyWall, diaphragm, legs, mediastinumFat, trunkMuscles } from './anatomy/body';
+import type { EllShape, Paint, PhantomConfig, Shape2D, Structure } from './types';
+import { HABITUS_FAT, torsoAt, type TorsoLayers } from './anatomy/common';
+import { ell } from './primitives';
+import { arms, bodyWall, fissures, shoulderBridge, diaphragm, legs, mediastinumFat, psoas, trunkMuscles } from './anatomy/body';
 import { spine } from './anatomy/spine';
 import { airways, esophagus, greatVessels, heart, lungTrees, lymphNodes, thoraxBones } from './anatomy/thorax';
-import { abdomen } from './anatomy/abdomen';
+import { abdomen, kidneys, retroperitoneum } from './anatomy/abdomen';
 import { pelvis } from './anatomy/pelvis';
 import { head } from './anatomy/head';
 import { neck } from './anatomy/neck';
@@ -23,6 +25,50 @@ function moving(list: Structure[], k: number): Structure[] {
   return list;
 }
 
+function shifted(sh: Shape2D, dy: number): Shape2D {
+  if (sh.k === 1) return { ...sh, y0: sh.y0 + dy, y1: sh.y1 + dy };
+  if (sh.k === 2) return { ...sh, cy: sh.cy + dy };
+  return sh.by0 === undefined ? { ...sh, cy: sh.cy + dy } : { ...sh, cy: sh.cy + dy, by0: sh.by0 + dy, by1: sh.by1! + dy };
+}
+
+/**
+ * Gövde içi yapıları vücut yapısına uydurur: kalın sırt yağında iç organlar gövdeyle birlikte
+ * öne kayar; `layer` verilirse yapı o katmanın (kas/boşluk/deri altı) dışına taşamaz.
+ */
+function fit(list: Structure[], cfg: PhantomConfig, layer?: (L: TorsoLayers, z: number) => EllShape): Structure[] {
+  const k = HABITUS_FAT[cfg.habitus];
+  return list.map((s) => {
+    const buf: Paint[] = [];
+    return {
+      ...s,
+      emit(z: number, out: Paint[]) {
+        const L = torsoAt(z, k);
+        if (!L) return s.emit(z, out);
+        const L1 = k === 1 ? L : torsoAt(z, 1)!;
+        const dy = (L.muscle.cy - L1.muscle.cy) * Math.min(1, Math.max(0, (z - 260) / 50));
+        const w = layer ? layer(L, z) : undefined;
+        buf.length = 0;
+        s.emit(z, buf);
+        for (const p of buf) {
+          const q: Paint = dy ? { ...p, shape: shifted(p.shape, dy) } : p;
+          if (dy && p.clip) q.clip = p.clip.map((c) => ({ ...c, d: c.d + c.ny * dy }));
+          if (dy && p.within) q.within = shifted(p.within, dy) as EllShape;
+          if (dy && p.pick) q.pick = (x, y) => p.pick!(x, y - dy);
+          if (w && !q.within) out.push({ ...q, within: w });
+          else out.push(q);
+        }
+      },
+    };
+  });
+}
+const toEll = (e: TorsoLayers['skin'], grow = 0) => ell(e.cx, e.cy, e.rx + grow, e.ry + grow, 0, e.n);
+const inMuscle = (L: TorsoLayers) => toEll(L.muscle, -0.6);
+const inSkin = (L: TorsoLayers) => toEll(L.fat, -2);
+const inCavity = (L: TorsoLayers) => toEll(L.cavity, 1.5);
+/** Batın: pelviste rektum/mezorektum boşluğun arka sınırının gerisine uzanır */
+const inBelly = (L: TorsoLayers, z: number) => toEll(L.cavity, z > 790 ? 1.5 + 24 * Math.min(1, (z - 790) / 40) : 1.5);
+const inWall = (L: TorsoLayers) => toEll(L.muscle, -9);
+
 export function buildPhantom(cfg: PhantomConfig): PhantomModel {
   const h = head(cfg);
   const s: Structure[] = [
@@ -31,26 +77,33 @@ export function buildPhantom(cfg: PhantomConfig): PhantomModel {
     ...legs(cfg),
     ...h.soft,
     ...bodyWall(cfg),
-    ...moving(diaphragm(), 1),
-    ...moving(lungTrees(cfg), 0.6),
-    ...mediastinumFat(),
-    ...neck(),
-    ...trunkMuscles(),
-    ...moving(abdomen(cfg), 0.85),
-    ...pelvis(cfg),
-    ...moving(heart(), 0.3),
-    ...greatVessels(),
-    ...airways(),
-    ...esophagus(),
-    ...lymphNodes(),
-    ...thoraxBones(cfg),
-    ...spine(),
+    ...fit(shoulderBridge(), cfg),
+    ...moving(fit(fissures(), cfg, inCavity), 0.6),
+    ...moving(fit(lungTrees(cfg), cfg, inCavity), 0.6),
+    ...moving(fit(diaphragm(), cfg), 1),
+    ...fit(mediastinumFat(), cfg, inCavity),
+    ...fit(neck(), cfg, inSkin),
+    ...fit(trunkMuscles(), cfg, inMuscle),
+    ...moving(fit(retroperitoneum(), cfg, inWall), 0.7),
+    ...fit(psoas(), cfg),
+    ...moving(fit(abdomen(cfg), cfg, inBelly), 0.85),
+    ...moving(fit(kidneys(), cfg, inWall), 0.7),
+    ...fit(pelvis(cfg), cfg),
+    ...moving(fit(heart(), cfg), 0.3),
+    ...fit(greatVessels(), cfg),
+    ...fit(airways(), cfg),
+    ...fit(esophagus(), cfg),
+    ...fit(lymphNodes(), cfg),
+    ...fit(thoraxBones(cfg), cfg),
+    ...fit(spine(), cfg, inMuscle),
     ...h.bone,
     ...h.brain,
     ...h.face,
-    ...implants(cfg),
+    ...fit(implants(cfg), cfg),
   ];
-  return new PhantomModel(s);
+  const model = new PhantomModel(s);
+  model.organic = true;
+  return model;
 }
 
 export * from './types';

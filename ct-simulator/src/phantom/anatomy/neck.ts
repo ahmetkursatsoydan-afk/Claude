@@ -13,7 +13,7 @@ export function neck(): Structure[] {
     // posterior üçgen yağı
     out.push(ellipsoid('posterior servikal yağ', { c: [s * 44, 30, 262], r: [11, 13, 30] }, pFat));
     // SCM (yağ kılıfı ile)
-    const scm = smoothPath([[s * 56, 44, 150, 9], [s * 50, 20, 200, 10], [s * 44, -6, 250, 10.5], [s * 34, -34, 290, 9], [s * 22, -58, 314, 7]]);
+    const scm = smoothPath([[s * 56, 44, 150, 9], [s * 50, 20, 200, 10], [s * 44, -6, 250, 10.5], [s * 32, -20, 290, 8.5], [s * 20, -34, 312, 6]]);
     out.push(tube('SCM yağ kılıfı', scm.map((p) => [p[0], p[1], p[2], p[3] + 2.2] as [number, number, number, number]), pFat));
     out.push(tube('sternokleidomastoid', scm, pMus));
     // karotis kılıfı yağı

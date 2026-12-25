@@ -4,10 +4,11 @@
  * beyin sapı, serebellum, sisternalar, Willis poligonu, dural sinüsler), orbitalar, paranazal
  * sinüsler, yüz kemikleri, mandibula, dişler, dil, tükürük bezleri.
  */
-import { axisEllipsoid, blobShape, ell, ellipsoid, props, seg, smoothPath, structure, sweep, sweepSampler, tube, type SweepKey, type TubePt } from '../primitives';
+import { axisEllipsoid, ell, ellipsoid, ellipsoidSection, props, seg, smoothPath, structure, sweep, sweepSampler, tissueCh, tube, type SweepKey, type TubePt } from '../primitives';
+import { valueNoise3 } from '../../sim/noise3';
 import type { EllShape } from '../types';
 import type { HalfPlane, Paint, PhantomConfig, Structure } from '../types';
-import { HABITUS_FAT, interpTable, mulberry } from './common';
+import { HABITUS_FAT, interpTable } from './common';
 
 export const SKULL_C: [number, number, number] = [0, 18, 103];
 export const SKULL_R: [number, number, number] = [71, 94, 98];
@@ -77,12 +78,12 @@ export function headSoft(cfg: PhantomConfig): Structure[] {
 
 const headSampler = sweepSampler(HEAD_KEYS);
 /** Kafa dış hattından içe doğru `inset` mm kesit (kafatası/beyin boşluğu ile tutarlı). */
-export function headSection(z: number, inset: number): EllShape | null {
+export function headSection(z: number, inset: number, apExtra = 0): EllShape | null {
   // Kafatası tabanı bölgesinde dış hat yüz/boyun içerdiği için z>100'de hattı dondur.
   const zz = Math.min(z, 112);
   const r = headSampler.at(zz);
   if (!r) return null;
-  let rx = r[2] - inset, ry = r[3] - inset;
+  let rx = r[2] - inset + apExtra * 0.35, ry = r[3] - inset - apExtra;
   let cy = r[1];
   if (z > 112) {
     // taban: elipsoidal daralma (verteks–taban yüksekliği ~ 98 mm ellipsoid gibi)
@@ -105,7 +106,7 @@ export function skull(cfg: PhantomConfig): Structure[] {
   out.push(
     structure('kafatası', 0, 182, (z, o) => {
       const clip = vaultClip(z);
-      const a = headSection(z, SCALP), b = headSection(z, SCALP + 1.8), c = headSection(z, SCALP + 4.4), d = headSection(z, SCALP + 5.8);
+      const a = headSection(z, SCALP), b = headSection(z, SCALP + 1.8, 0.2), c = headSection(z, SCALP + 4.4, 1.5), d = headSection(z, SCALP + 5.8, 1.6);
       if (a) o.push({ shape: a, p: pCort, clip });
       if (b) o.push({ shape: b, p: pDip, clip });
       if (c) o.push({ shape: c, p: pCort, clip });
@@ -117,148 +118,187 @@ export function skull(cfg: PhantomConfig): Structure[] {
   return out;
 }
 
+/* ------------------------------------------------------------------------ */
+/* Korteks kıvrımları                                                         */
+/* ------------------------------------------------------------------------ */
+
+const CSF = tissueCh('csf'), GRAY = tissueCh('grayMatter'), WHITE = tissueCh('whiteMatter');
+/** korteks (gri cevher) kalınlığı, mm */
+const CORTEX = 2.9;
+
+/** Sulkus alanı: sıfır düzey kümesi sulkus tabakalarını verir (yüzey üzerinde ~14 mm aralıklı). */
+function sulcalField(x: number, y: number, z: number): number {
+  return 0.72 * valueNoise3(x / 12.5 + 60, y / 12.5 + 60, z / 12.5 + 60, 17) + 0.28 * valueNoise3(x / 5.6 + 60, y / 5.6 + 60, z / 5.6 + 60, 23) - 0.5;
+}
+
+/**
+ * Yüzey altı derinliği `d` ve yüzeydeki izdüşümü p=(px,py,pz) olan nokta için doku seçer:
+ * sulkuslar yüzeye dik BOS yarıkları, çevreleri korteks, derini beyaz cevherdir.
+ * @returns 0 BOS, 1 gri, 2 beyaz
+ */
+function cortexAt(d: number, px: number, py: number, pz: number, shrink: number, deep = 1, curl = 1): 0 | 1 | 2 {
+  if (d > 25) return 2;
+  // derine indikçe hafif kıvrılan sulkus tabakaları
+  const bend = d * 0.6 * curl;
+  const qx = px + bend * (valueNoise3(px / 13 + 30, py / 13 + 30, pz / 13 + 30, 31) - 0.5) * 2;
+  const qy = py + bend * (valueNoise3(px / 13 + 30, py / 13 + 30, pz / 13 + 30, 37) - 0.5) * 2;
+  const depth = deep * (5 + 17 * valueNoise3(px / 21 + 30, py / 21 + 30, pz / 21 + 30, 41));
+  const wide = 0.55 + 0.8 * valueNoise3(px / 27 + 30, py / 27 + 30, pz / 27 + 30, 43);
+  const f = sulcalField(qx, qy, pz);
+  if (d < CORTEX && Math.abs(f) > 0.12) return 1;
+  const e = 1.4;
+  const gx = (sulcalField(qx + e, qy, pz) - f) / e, gy = (sulcalField(qx, qy + e, pz) - f) / e, gz = (sulcalField(qx, qy, pz + e) - f) / e;
+  const lat = (Math.abs(f) / Math.max(0.012, Math.hypot(gx, gy, gz))) * shrink;
+  const open = d < depth ? wide * (0.3 + 0.75 * Math.sqrt(1 - d / depth)) : 0;
+  const below = Math.max(0, d - depth);
+  if (below === 0 && lat < open) return 0;
+  if (d < CORTEX) return 1;
+  const dist = Math.hypot(Math.max(0, lat - open), below);
+  return dist < CORTEX ? 1 : 2;
+}
+const PICK_CH = [CSF, GRAY, WHITE];
+const PICK_NAME = ['sulkus (beyin omurilik sıvısı)', 'gri cevher (beyin kabuğu)', 'beyaz cevher'];
+
+/** Bu düzeyin altında beyin, kafa tabanı çukurlarına oturan loblarla temsil edilir. */
+const LOBE_Z0 = 103;
+
+/** Elipsoid biçimli bir beyin lobu için kortikal boyama. */
+function cortexLobe(name: string, c: [number, number, number], r: [number, number, number], rz: number): Structure {
+  const sec = ellipsoidSection({ c, r, rot: [0, 0, rz] });
+  const pB = props('grayMatter', { comp: 'brain' });
+  const rm = (r[0] + r[1] + r[2]) / 3;
+  const cr = Math.cos((rz * Math.PI) / 180), sr = Math.sin((rz * Math.PI) / 180);
+  return structure(name, Math.max(LOBE_Z0, sec.zMin), sec.zMax, (z, o) => {
+    const a = sec.at(z);
+    if (!a) return;
+    const w = (z - c[2]) / r[2];
+    const at = (x: number, y: number): 0 | 1 | 2 => {
+      const dx = x - c[0], dy = y - c[1];
+      const u = (dx * cr + dy * sr) / r[0], v = (-dx * sr + dy * cr) / r[1];
+      const rho = Math.sqrt(u * u + v * v + w * w);
+      if (rho < 0.05) return 2;
+      const k = 1 / rho;
+      return cortexAt((1 - rho) * rm, c[0] + dx * k, c[1] + dy * k, c[2] + (z - c[2]) * k, Math.min(1, rho));
+    };
+    o.push({ shape: a, p: pB, pick: (x, y) => PICK_CH[at(x, y)], pickName: (x, y) => PICK_NAME[at(x, y)] });
+  });
+}
+
 /** Beyin ve kafa içi yapılar. */
 export function brain(cfg: PhantomConfig): Structure[] {
   const out: Structure[] = [];
   const C = SKULL_C, R = SKULL_R;
-  const cav = { at: (z: number) => headSection(z, SCALP + 5.8) };
-  const br = { at: (z: number) => headSection(z, SCALP + 7.6) };
-  const pCsf = props('csf');
+  const cav = { at: (z: number) => headSection(z, SCALP + 5.8, 1.6) };
+  const br = { at: (z: number) => headSection(z, SCALP + 7.4, 1.6) };
+  const pCsf = props('csf', { label: 'beyin omurilik sıvısı' });
   const pGray = props('grayMatter', { comp: 'brain' });
-  const pWhite = props('whiteMatter', { comp: 'brain' });
-  const pBG = props('basalGanglia', { comp: 'brain' });
-  const pDura = props('dura');
-  // serebral hemisferler (tentoryum üstü), z ≤ 104
+  const pWhite = props('whiteMatter', { comp: 'brain', label: 'beyaz cevher' });
+  const pBG = props('basalGanglia', { comp: 'brain', opacity: 0.8 });
+  const pDura = props('dura', { label: 'falks (beyin zarı)' });
+  void cfg;
+  // Verteks yüzeyinin yüksekliği: en geniş kesite göre normalize yarıçap → yüzeyin z'si
+  const ref = br.at(94)!;
+  const zTop = new Float32Array(102);
+  for (let i = 0; i <= 101; i++) {
+    let z = 94;
+    for (let q = 94; q >= 3; q -= 0.5) {
+      const e = br.at(q);
+      if (!e || e.rx / ref.rx < i / 100) break;
+      z = q;
+    }
+    zTop[i] = z;
+  }
+  // serebral hemisferler (tentoryum üstü), z ≤ 106
   out.push(
-    structure('serebrum', 0, 106, (z, o) => {
+    structure('beyin', 0, 103.5, (z, o) => {
       const a = cav.at(z), b = br.at(z);
       if (a) o.push({ shape: a, p: pCsf });
-      if (b) o.push({ shape: b, p: pGray });
+      if (!b) return;
+      // interhemisferik fissürün açık olduğu y aralıkları (korpus kallozum düzeyinde kapalı)
+      const cc = z < 48 ? 1 : Math.max(0, 1 - (z - 48) / 8);
+      const yF = b.cy - b.ry * (0.34 - 0.34 * cc) , yB = b.cy + b.ry * (0.42 - 0.42 * cc);
+      const at = (x: number, y: number): 0 | 1 | 2 => {
+        const dx = x - b.cx, dy = y - b.cy;
+        const u = dx / b.rx, v = dy / b.ry;
+        const rho = Math.sqrt(u * u + v * v);
+        const r2 = Math.hypot(dx, dy);
+        const lat = rho > 1e-3 ? r2 * (1 / rho - 1) : b.rx;
+        const qn = Math.hypot(dx / ref.rx, dy / ref.ry);
+        const vert = Math.max(0.01, z - zTop[Math.min(101, Math.round(qn * 100))]);
+        const d = (Math.max(0, lat) * vert) / Math.hypot(Math.max(0.01, lat), vert);
+        // merkezden yüzeye izdüşüm (72 mm referans küre)
+        const px = dx, py = dy * 0.78, pz = (z - 92) * 0.95;
+        const pr = Math.max(6, Math.hypot(px, py, pz));
+        const k = 74 / pr;
+        let t = cortexAt(d, px * k, py * k, pz * k, Math.min(1.1, pr / 74));
+        // iç yüz (medial) korteksi ve singulat/parieto-oksipital sulkuslar
+        const ax = Math.abs(x);
+        if (ax < 16 && t !== 0) {
+          const gap = Math.max(0, Math.min(Math.max(0, y - yF), Math.max(0, yB - y)));
+          const dm = Math.hypot(Math.max(0, ax - 1.2), gap);
+          if (dm < 16) {
+            const m = cortexAt(dm, (x < 0 ? -140 : 140) + y * 0.4, y, z * 1.1, 1, 0.55, 1.8);
+            if (m < t) t = m;
+          }
+        }
+        return t;
+      };
+      o.push({ shape: b, p: pGray, pick: (x, y) => PICK_CH[at(x, y)], pickName: (x, y) => PICK_NAME[at(x, y)] });
     }),
   );
-  // kafa tabanı kompartmanlarının oyulması: [ad, merkez, yarıçap, rot]
+  // kafa tabanı kompartmanları: [ad, merkez, yarıçap, rot]
   const comps: [string, [number, number, number], [number, number, number], number][] = [
     ['frontal lob tabanı', [0, -26, 98], [54, 46, 15], 0],
     ['temporal lob', [-44, 0, 118], [25, 40, 24], -10],
     ['temporal lob', [44, 0, 118], [25, 40, 24], 10],
     ['oksipital lob', [0, 66, 106], [60, 42, 24], 0],
-    ['arka fossa', [0, 52, 140], [60, 46, 29], 0],
   ];
   for (const [name, c, r, rz] of comps) {
-    out.push(ellipsoid(name + ' (BOS)', { c, r: [r[0] + 1.6, r[1] + 1.6, r[2] + 1.6], rot: [0, 0, rz] }, pCsf));
-    out.push(ellipsoid(name, { c, r, rot: [0, 0, rz] }, pGray));
+    const rim = ellipsoid('beyin omurilik sıvısı', { c, r: [r[0] + 1.6, r[1] + 1.6, r[2] + 1.6], rot: [0, 0, rz] }, pCsf);
+    rim.zMin = Math.max(LOBE_Z0, rim.zMin);
+    out.push(rim);
+    out.push(cortexLobe(name, c, r, rz));
   }
-  // beyaz cevher
-  out.push(ellipsoid('temporal beyaz cevher', { c: [-44, 4, 112], r: [12, 26, 13], rot: [0, 0, -10] }, pWhite));
-  out.push(ellipsoid('temporal beyaz cevher', { c: [44, 4, 112], r: [12, 26, 13], rot: [0, 0, 10] }, pWhite));
-  out.push(ellipsoid('oksipital beyaz cevher', { c: [0, 66, 96], r: [42, 22, 14] }, pWhite));
-  // sulkuslar (gri cevher astarlı BOS yarıkları)
-  const rnd = mulberry(cfg.seed * 31 + 5);
-  const K = 64;
-  const sul = Array.from({ length: K }, () => ({
-    th0: rnd() * Math.PI * 2,
-    amp: 0.08 + rnd() * 0.18,
-    fr: 1 / (10 + rnd() * 22),
-    ph: rnd() * 6.28,
-    depth: 7 + rnd() * 14,
-    w: 0.45 + rnd() * 0.6,
-    bend: (rnd() - 0.5) * 0.9,
-    branch: rnd() < 0.55 ? (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5) : 0,
-    z0: 4 + rnd() * 30,
-    z1: 70 + rnd() * 34,
-  }));
-  // Beyaz cevher: korteksin (~4.5 mm) altında, sulkus derinliklerinde geri çekilen girus parmakları
-  out.push(
-    structure('beyaz cevher (giral)', 8, 97, (z, o) => {
-      const b = br.at(z);
-      if (!b) return;
-      const N = 360;
-      const radii = new Float32Array(N);
-      const taper = Math.min(1, (z - 8) / 14) * Math.min(1, (97 - z) / 10);
-      const ctx = 4.5 + (1 - taper) * 6;
-      for (let k = 0; k < N; k++) {
-        const ph = (k / N) * Math.PI * 2;
-        const rb = 1 / Math.sqrt((Math.cos(ph) / b.rx) ** 2 + (Math.sin(ph) / b.ry) ** 2);
-        radii[k] = Math.max(2, rb - ctx);
-      }
-      for (const sl of sul) {
-        if (z < sl.z0 || z > sl.z1) continue;
-        const th = sl.th0 + sl.amp * Math.sin(z * sl.fr * 6.28 + sl.ph);
-        let ang = Math.atan2(Math.sin(th) * b.ry, Math.cos(th) * b.rx);
-        if (ang < 0) ang += Math.PI * 2;
-        const kc = Math.round((ang / (Math.PI * 2)) * N);
-        const d = sl.depth * (0.75 + 0.25 * Math.sin(z * 0.11 + sl.ph));
-        for (let dk = -14; dk <= 14; dk++) {
-          const k = (kc + dk + N) % N;
-          const arc = ((dk * Math.PI * 2) / N) * (radii[k] + ctx);
-          radii[k] = Math.max(2, Math.min(radii[k], radii[k] + ctx - (d + 3.5) * Math.exp(-((arc / 2.6) ** 2))));
-        }
-      }
-      o.push({ shape: blobShape(b.cx, b.cy, radii), p: pWhite });
-    }),
-  );
-  out.push(
-    structure('sulkuslar', 4, 104, (z, o) => {
-      const b = br.at(z);
-      if (!b) return;
-      for (const s of sul) {
-        if (z < s.z0 || z > s.z1) continue;
-        const th = s.th0 + s.amp * Math.sin(z * s.fr * 6.28 + s.ph);
-        // elips üzerinde nokta (yerel eksenler)
-        const lx = Math.cos(th) * b.rx, ly = Math.sin(th) * b.ry;
-        const x = b.cx + lx * b.c - ly * b.s, y = b.cy + lx * b.s + ly * b.c;
-        const dx = b.cx - x, dy = b.cy - y;
-        const L = Math.hypot(dx, dy);
-        if (L < 20) continue;
-        const d = Math.min(s.depth * (0.75 + 0.25 * Math.sin(z * 0.11 + s.ph)), L * 0.35);
-        const ux = dx / L, uy = dy / L;
-        const bend = s.bend * Math.sin(z * s.fr * 3 + s.ph);
-        const c1 = Math.cos(bend), s1 = Math.sin(bend);
-        const vx = ux * c1 - uy * s1, vy = ux * s1 + uy * c1;
-        const mx = x + vx * d * 0.5, my = y + vy * d * 0.5;
-        const ex = mx + ux * d * 0.5, ey = my + uy * d * 0.5;
-        o.push({ shape: seg(x, y, mx, my, 3.4), p: pGray });
-        o.push({ shape: seg(mx, my, ex, ey, 3.4), p: pGray });
-        o.push({ shape: seg(x - ux * 2, y - uy * 2, mx, my, s.w), p: pCsf });
-        o.push({ shape: seg(mx, my, ex, ey, s.w * 0.8), p: pCsf });
-        if (s.branch) {
-          const cb = Math.cos(s.branch), sb = Math.sin(s.branch);
-          const bx = mx + (ux * cb - uy * sb) * d * 0.4, by = my + (ux * sb + uy * cb) * d * 0.4;
-          o.push({ shape: seg(mx, my, bx, by, 3), p: pGray });
-          o.push({ shape: seg(mx, my, bx, by, s.w * 0.7), p: pCsf });
-        }
-      }
-    }),
-  );
+  out.push(ellipsoid('beyin omurilik sıvısı', { c: [0, 52, 140], r: [61.6, 47.6, 30.6] }, pCsf));
+  out.push(ellipsoid('beyincik (serebellum)', { c: [0, 52, 140], r: [60, 46, 29] }, pGray));
   // derin gri cevher
   for (const s of [-1, 1]) {
-    out.push(ellipsoid('kaudat başı', { c: [s * 15, -14, 78], r: [7, 10, 11] }, pBG));
-    out.push(ellipsoid('kaudat gövdesi', { c: [s * 15, 10, 64], r: [5, 18, 6] }, pBG));
-    out.push(ellipsoid('lentiform nükleus', { c: [s * 26, 4, 84], r: [7, 17, 11], rot: [0, 0, s * 8] }, pBG));
-    out.push(ellipsoid('talamus', { c: [s * 10, 22, 84], r: [10, 13, 10] }, pGray));
-    out.push(ellipsoid('insula', { c: [s * 40, 2, 88], r: [4, 22, 14] }, pGray));
-    out.push(ellipsoid('sylvian fissür', { c: [s * 47, 0, 92], r: [2.5, 22, 16], rot: [0, 0, s * 4] }, pCsf));
+    out.push(ellipsoid('insula', { c: [s * 41, 2, 88], r: [4.4, 23, 15], rot: [0, 0, s * 5] }, pGray));
+    out.push(ellipsoid('silvian fissür', { c: [s * 47, 0, 91], r: [2.4, 23, 16], rot: [0, 0, s * 6] }, pCsf));
+    // silvian fissürün beyin yüzeyine açılan kısmı
+    out.push(tube('silvian fissür', smoothPath([[s * 47, -14, 92, 1.9], [s * 56, -20, 94, 1.7], [s * 66, -22, 96, 1.6]]), pCsf));
+    out.push(ellipsoid('kaudat nükleus', { c: [s * 14.5, -13, 78], r: [6, 11, 12], rot: [0, 0, s * -14] }, pBG));
+    out.push(tube('kaudat nükleus', smoothPath([[s * 15, -6, 68, 4.5], [s * 17, 8, 62, 3.8], [s * 21, 24, 64, 3]]), pBG));
+    out.push(ellipsoid('putamen', { c: [s * 28, 2, 84], r: [5, 16.5, 12], rot: [0, 0, s * 12] }, pBG));
+    out.push(ellipsoid('globus pallidus', { c: [s * 21, 5, 86], r: [4.2, 9, 8], rot: [0, 0, s * 26] }, props('basalGanglia', { comp: 'brain', opacity: 0.7 })));
+    out.push(ellipsoid('talamus', { c: [s * 11, 21, 83], r: [9, 14, 11], rot: [0, 0, s * -24] }, pBG));
   }
-  // ventriküller
+  // ventriküller: gövde + birbirine bağlanan boynuzlar
   for (const s of [-1, 1]) {
-    out.push(ellipsoid('lateral ventrikül gövdesi', { c: [s * 10, 12, 62], r: [6, 32, 8] }, pCsf));
-    out.push(ellipsoid('frontal boynuz', { c: [s * 11, -20, 74], r: [6.5, 14, 11], rot: [0, 0, s * -18] }, pCsf));
-    out.push(ellipsoid('atriyum/oksipital boynuz', { c: [s * 22, 46, 76], r: [8, 17, 11], rot: [0, 0, s * 25] }, pCsf));
-    out.push(ellipsoid('temporal boynuz', { c: [s * 36, 4, 104], r: [3.5, 15, 5], rot: [0, 0, s * 12] }, pCsf));
-    out.push(ellipsoid('koroid pleksus kalsifikasyonu', { c: [s * 23, 50, 77], r: [2.6, 3, 2.6] }, props('choroidCalc', { comp: 'choroid' })));
+    out.push(ellipsoid('lateral ventrikül', { c: [s * 10, 4, 61], r: [5, 26, 7.5], rot: [0, 0, s * -7] }, pCsf));
+    out.push(ellipsoid('lateral ventrikül (ön boynuz)', { c: [s * 10.5, -21, 73], r: [4.6, 14, 11], rot: [0, 0, s * 22] }, pCsf));
+    out.push(tube('lateral ventrikül', smoothPath([[s * 8, -8, 63, 4.6], [s * 10, 14, 60, 5], [s * 16, 32, 64, 5.6], [s * 23, 44, 72, 6.6], [s * 26, 50, 80, 6.4], [s * 24, 64, 85, 4], [s * 21, 76, 87, 2]], 3), pCsf));
+    out.push(tube('lateral ventrikül (temporal boynuz)', smoothPath([[s * 26, 48, 80, 5], [s * 33, 32, 94, 3.4], [s * 35, 12, 104, 2.8], [s * 32, -6, 108, 2]], 3), pCsf));
+    out.push(ellipsoid('koroid pleksus', { c: [s * 23.5, 47, 76], r: [2.6, 3.4, 3] }, props('choroidCalc', { comp: 'choroid' })));
   }
   out.push(ellipsoid('3. ventrikül', { c: [0, 14, 86], r: [2.4, 15, 11] }, pCsf));
   out.push(ellipsoid('pineal kalsifikasyon', { c: [0, 38, 84], r: [2.4, 2.6, 2.4] }, props('pinealCalc')));
   // interhemisferik fissür ve falks
   out.push(
-    structure('interhemisferik fissür', 3, 96, (z, o) => {
+    structure('falks (beyin zarı)', 3, 100, (z, o) => {
       const b = br.at(z);
       if (!b) return;
+      const cc = z < 48 ? 1 : Math.max(0, 1 - (z - 48) / 8);
       const y0 = b.cy - b.ry, y1 = b.cy + b.ry;
-      o.push({ shape: seg(0, y0 - 1, 0, Math.min(y0 + b.ry * 0.62, -2), 1.4), p: pCsf });
-      o.push({ shape: seg(0, Math.max(y1 - b.ry * 0.7, 40), 0, y1 + 1, 1.4), p: pCsf });
-      o.push({ shape: seg(0, y0 - 1, 0, Math.min(y0 + b.ry * 0.55, -6), 0.5), p: pDura });
-      o.push({ shape: seg(0, Math.max(y1 - b.ry * 0.62, 46), 0, y1 + 1, 0.5), p: pDura });
+      const yF = b.cy - b.ry * (0.34 - 0.34 * cc), yB = b.cy + b.ry * (0.42 - 0.42 * cc);
+      const wob = (y: number) => 1.1 * Math.sin(y / 15 + z / 24);
+      const run = (a0: number, a1: number, r: number, p: typeof pCsf) => {
+        for (let y = a0; y < a1; y += 7) o.push({ shape: seg(wob(y), y, wob(y + 7), Math.min(a1, y + 7), r), p });
+      };
+      run(y0 - 1, yF, 1.15, pCsf);
+      run(yB, y1 + 1, 1.15, pCsf);
+      run(y0 - 1, yF - 7, 0.5, pDura);
+      run(yB + 5, y1 + 1, 0.5, pDura);
     }),
   );
   // orta beyin, sisternalar, beyin sapı, serebellum
@@ -267,9 +307,9 @@ export function brain(cfg: PhantomConfig): Structure[] {
   out.push(ellipsoid('mezensefalon', { c: [0, 20, 102], r: [14, 12, 8] }, pWhite));
   out.push(ellipsoid('interpedinküler sisterna', { c: [0, 10, 104], r: [4, 4, 5] }, pCsf));
   out.push(ellipsoid('kuadrigeminal sisterna', { c: [0, 40, 100], r: [9, 5, 6] }, pCsf));
-  out.push(ellipsoid('serebellum', { c: [-25, 62, 142], r: [30, 27, 20] }, props('grayMatter', { comp: 'brain', tex: { kind: 'noise', amp: 0.008, scale: 1.6, seed: 113 } })));
-  out.push(ellipsoid('serebellum', { c: [25, 62, 142], r: [30, 27, 20] }, props('grayMatter', { comp: 'brain', tex: { kind: 'noise', amp: 0.008, scale: 1.6, seed: 114 } })));
-  for (const s of [-1, 1]) out.push(ellipsoid('serebellar beyaz cevher', { c: [s * 22, 56, 138], r: [12, 10, 9] }, pWhite));
+  out.push(ellipsoid('beyincik (serebellum)', { c: [-25, 62, 142], r: [30, 27, 20] }, props('grayMatter', { comp: 'brain', tex: { kind: 'noise', amp: 0.008, scale: 1.6, seed: 113 } })));
+  out.push(ellipsoid('beyincik (serebellum)', { c: [25, 62, 142], r: [30, 27, 20] }, props('grayMatter', { comp: 'brain', tex: { kind: 'noise', amp: 0.008, scale: 1.6, seed: 114 } })));
+  for (const s of [-1, 1]) out.push(ellipsoid('beyincik beyaz cevheri', { c: [s * 23, 55, 139], r: [14, 8, 10], rot: [0, 0, s * 28] }, props('whiteMatter', { comp: 'brain', opacity: 0.7 })));
   out.push(ellipsoid('prepontin sisterna', { c: [0, 10, 132], r: [13, 5, 16] }, pCsf));
   out.push(ellipsoid('pons', { c: [0, 26, 130], r: [17, 13, 15] }, pWhite));
   out.push(ellipsoid('medulla', { c: [0, 32, 158], r: [10, 10, 14] }, pWhite));
@@ -348,7 +388,8 @@ export function face(cfg: PhantomConfig): Structure[] {
   out.push(ellipsoid('etmoid', { c: [0, -52, 122], r: [12, 26, 16] }, props('diploe', { tex: { kind: 'mottle', amp: 1, scale: 2.4, seed: 131, thr: -0.25 } })));
   // frontal sinüs
   out.push(ellipsoid('frontal kemik kalınlaşması', { c: [0, -71, 86], r: [20, 9, 13] }, pDip));
-  out.push(ellipsoid('frontal sinüs', { c: [0, -71, 87], r: [14, 5.5, 9] }, pAir));
+  out.push(ellipsoid('frontal sinüs', { c: [-7.5, -71, 88], r: [6.6, 4.6, 9] }, pAir));
+  out.push(ellipsoid('frontal sinüs', { c: [8.5, -70.5, 86], r: [8, 4.4, 8] }, pAir));
   // nazal kavite
   out.push(ellipsoid('nazal kavite', { c: [0, -56, 150], r: [14, 38, 23] }, pAir));
   out.push(structure('nazal septum', 126, 174, (_z, o) => o.push({ shape: seg(0, -92, 0, -22, 1.1), p: pCort })));

@@ -5,7 +5,7 @@
  * boyunca kısmi hacim etkisi modellenir.
  */
 import { fbm3, valueNoise3 } from '../sim/noise3';
-import type { BlobShape, EllShape, Paint, SegShape, Structure, Texture } from './types';
+import { TABLE_TOP_Y, type BlobShape, type EllShape, type Paint, type SegShape, type Structure, type Texture } from './types';
 
 export interface Grid {
   n: number;
@@ -78,6 +78,8 @@ export class PhantomModel {
   private bucketMm = 10;
   readonly zMin: number;
   readonly zMax: number;
+  /** organik biçim bozulması (kusursuz elips görünümünü kırar); test fantomlarında kapalı */
+  organic = false;
 
   constructor(structures: Structure[]) {
     this.structures = structures;
@@ -125,6 +127,94 @@ export class PhantomModel {
       if (zz >= s.zMin && zz <= s.zMax) s.emit(zz, out);
     }
   }
+}
+
+/**
+ * Organik biçim bozulması: yumuşak 3B gürültü alanıyla birkaç mm'lik yer değiştirme.
+ * Masaya temas eden sırt ve masanın kendisi bozulmaz; kafatasında genlik küçüktür.
+ */
+export function organicShift(x: number, y: number, z: number): [number, number] {
+  const fy = Math.min(1, Math.max(0, (TABLE_TOP_Y - 4 - y) / 45));
+  if (fy <= 0) return [0, 0];
+  const fz = z < 170 ? 0.22 : z < 300 ? 0.22 + (0.78 * (z - 170)) / 130 : 1;
+  const k = fy * fz;
+  const n = (xx: number, s: number, seed: number) => valueNoise3(xx / s + 40, y / s + 40, z / s + 40, seed) * 2 - 1;
+  const ax = Math.abs(x), sg = Math.tanh(x / 22);
+  // insan vücudu kabaca simetriktir: alanın ~%60'ı ayna simetrik, kalanı kişiye özgü asimetri
+  return [
+    k * (sg * 3.6 * n(ax, 88, 3) + 2.4 * n(x, 82, 13) + 1.5 * n(x, 29, 5)),
+    k * (3.6 * n(ax, 84, 8) + 2 * n(x, 90, 18) + 1.5 * n(x, 27, 6)),
+  ];
+}
+
+function applyOrganic(out: Float32Array[], tmp: Float32Array[], g: Grid, z: number, bb: BBox): void {
+  const n = g.n, B = 8;
+  const m = Math.ceil(n / B) + 2;
+  const dxs = new Float32Array(m * m), dys = new Float32Array(m * m);
+  for (let b = 0; b < m; b++)
+    for (let a = 0; a < m; a++) {
+      const [sx, sy] = organicShift(g.x0 + a * B * g.dx, g.y0 + b * B * g.dx, z);
+      dxs[b * m + a] = sx / g.dx;
+      dys[b * m + a] = sy / g.dx;
+    }
+  const pad = Math.ceil(10 / g.dx);
+  const i0 = Math.max(1, bb.i0 - pad), i1 = Math.min(n - 3, bb.i1 + pad);
+  const j0 = Math.max(1, bb.j0 - pad), j1 = Math.min(n - 3, bb.j1 + pad);
+  // boş kanalları atla
+  const active: number[] = [];
+  for (let c = 0; c < 4; c++) {
+    const o = out[c];
+    let any = false;
+    for (let j = bb.j0; j <= bb.j1 && !any; j++) for (let i = bb.i0; i <= bb.i1; i++) if (o[j * n + i] !== 0) { any = true; break; }
+    if (any) active.push(c);
+  }
+  for (const c of active) tmp[c].set(out[c]);
+  for (let j = j0; j <= j1; j++) {
+    const v = j / B, b = v | 0, fv = v - b;
+    for (let i = i0; i <= i1; i++) {
+      const u = i / B, a = u | 0, fu = u - a;
+      const q = b * m + a;
+      const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
+      const sx = i + dxs[q] * w00 + dxs[q + 1] * w10 + dxs[q + m] * w01 + dxs[q + m + 1] * w11;
+      const sy = j + dys[q] * w00 + dys[q + 1] * w10 + dys[q + m] * w01 + dys[q + m + 1] * w11;
+      const xi = Math.max(0, Math.min(n - 2, Math.floor(sx))), yi = Math.max(0, Math.min(n - 2, Math.floor(sy)));
+      const fx = sx - xi, fy = sy - yi;
+      const k = yi * n + xi, d = j * n + i;
+      const a00 = (1 - fx) * (1 - fy), a10 = fx * (1 - fy), a01 = (1 - fx) * fy, a11 = fx * fy;
+      for (let c = 0; c < active.length; c++) {
+        const t = tmp[active[c]];
+        out[active[c]][d] = t[k] * a00 + t[k + 1] * a10 + t[k + n] * a01 + t[k + n + 1] * a11;
+      }
+    }
+  }
+  bb.i0 = Math.min(bb.i0, i0); bb.i1 = Math.max(bb.i1, i1);
+  bb.j0 = Math.min(bb.j0, j0); bb.j1 = Math.max(bb.j1, j1);
+}
+
+/** (x, y, z) noktasında en üstte görünen yapının adı (hasta koordinatı, mm). */
+export function structureAt(model: PhantomModel, x: number, y: number, z: number): string | null {
+  if (model.organic) {
+    const [sx, sy] = organicShift(x, y, z);
+    x += sx;
+    y += sy;
+  }
+  const g: Grid = { n: 1, dx: 0.02, x0: x, y0: y };
+  const buf = [0, 1, 2, 3].map(() => new Float32Array(1));
+  let name: string | null = null;
+  const paints: Paint[] = [];
+  for (const s of model.structures) {
+    if (z < s.zMin || z > s.zMax) continue;
+    paints.length = 0;
+    s.emit(z, paints);
+    for (const p of paints) {
+      const keep = buf[3][0];
+      buf[3][0] = -7;
+      rasterizePaints([p], g, buf, z, null, { i0: 1, i1: -1, j0: 1, j1: -1 });
+      if (buf[3][0] === -7) buf[3][0] = keep;
+      else name = p.pickName?.(x, y) ?? p.p.label ?? s.name;
+    }
+  }
+  return name;
 }
 
 let covBuf = new Float32Array(1 << 16);
@@ -281,7 +371,8 @@ export function rasterizePaints(paints: Paint[], g: Grid, buf: Float32Array[], z
     const hasMask = pp.maskMaxW !== undefined || pp.maskMinW !== undefined;
     const maskMax = pp.maskMaxW ?? Infinity;
     const maskMin = pp.maskMinW ?? -Infinity;
-    const simple = !clip && !within && !tex && !hasMask && opacity === 1;
+    const pick = P.pick;
+    const simple = !clip && !within && !tex && !hasMask && opacity === 1 && !pick;
     if (simple) {
       let k = 0;
       for (let j = j0; j <= j1; j++) {
@@ -335,6 +426,12 @@ export function rasterizePaints(paints: Paint[], g: Grid, buf: Float32Array[], z
         if (hasMask && (cur > maskMax || cur < maskMin)) continue;
         a *= opacity;
         let w = vW, b = vB, io = vI, m = vM;
+        if (pick) {
+          const pc = pick(x, y);
+          if (!pc) continue;
+          w = pc[0]; b = pc[1]; m = pc[3];
+          io = pc[2] + (vI - pp.ch[2]);
+        }
         if (tex) {
           let nv: number;
           if (tcache) {
@@ -363,6 +460,14 @@ export function rasterizePaints(paints: Paint[], g: Grid, buf: Float32Array[], z
           } else if (tex.kind === 'mottle') {
             if (nv > (tex.thr ?? 0.3)) { w = 0.0012; b = 0; io = 0; m = 0; }
             else { const f = 1 + 0.08 * nv; w *= f; }
+          } else if (tex.kind === 'marble') {
+            // kas içi yağ çizgilenmesi
+            const t = nv < 0.12 ? 0 : nv > 0.6 ? 1 : (nv - 0.12) / 0.48;
+            w *= 1 + 0.008 * nv - tex.amp * t * t;
+          } else if (tex.kind === 'septa') {
+            // deri altı yağda ince bağ dokusu bölmeleri
+            const t = 1 - Math.abs(nv) / 0.07;
+            if (t > 0) w *= 1 + tex.amp * t;
           } else if (tex.kind === 'gyri') {
             w *= 1 + tex.amp * nv;
           }
@@ -450,6 +555,7 @@ export function rasterizeSlab(
     }
     prev = bb;
   }
+  if (model.organic && total.i1 >= total.i0) applyOrganic(out, tmp, g, wsum > 0 ? zc / wsum : zs[0], total);
   let hasI = false, hasM = false;
   if (total.i1 >= total.i0) {
     for (let j = total.j0; j <= total.j1 && !(hasI && hasM); j++) {

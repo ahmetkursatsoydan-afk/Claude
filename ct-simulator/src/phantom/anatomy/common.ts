@@ -179,6 +179,20 @@ export function torsoAt(z: number, fatScale: number): TorsoLayers | null {
   return { skin, fat, muscle, cavity, backY: skin.cy + skin.ry, antY: skin.cy - skin.ry };
 }
 
+/** Akciğerin üst kısmında toraks boşluğuna göre ölçek (0 = apeks tepesi, 1 = tam genişlik). */
+export const LUNG_TOP = 290;
+export function lungScale(z: number): number {
+  if (z >= 400) return 1;
+  if (z <= LUNG_TOP) return 0;
+  const t = (z - LUNG_TOP) / (400 - LUNG_TOP);
+  return Math.sqrt(1 - (1 - t) * (1 - t));
+}
+
+/** Oblik fissürün y konumu: arkada T4 düzeyinden önde diyaframa iner. */
+export function obliqueY(z: number): number {
+  return 74 - (z - 366) * 0.74;
+}
+
 /** Superelips sınırında açıyla nokta (φ: 0 = +x, π/2 = +y posterior). */
 export function ellPt(e: Ell, phi: number, grow = 0): [number, number] {
   const c = Math.cos(phi), s = Math.sin(phi);

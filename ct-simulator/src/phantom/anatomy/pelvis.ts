@@ -2,13 +2,12 @@
  * Pelvis: iliak kanatlar (krista → asetabulum), asetabulum, femur başı/boynu/trokanterler/
  * cisim, pubis ve iskiyum, mesane (geç fazda kontrast tabakalaşması), prostat, seminal veziküller.
  */
-import { ell, ellipsoid, ellipsoidSection, props, seg, smoothPath, structure, tube } from '../primitives';
+import { ell, ellipsoid, ellipsoidSection, mergeBones, props, seg, smoothPath, structure, tube } from '../primitives';
 import type { Paint, PhantomConfig, Structure } from '../types';
 import { lerp } from './common';
 
 const pCort = props('corticalBone');
 const pTrab = props('trabecularBone', { comp: 'marrow', tex: { kind: 'trab', amp: 0.75, scale: 1.3, seed: 91 } });
-const pTrabD = props('trabecularDense', { tex: { kind: 'trab', amp: 0.5, scale: 1.3, seed: 92 } });
 const pMarrow = props('marrowFat');
 
 /** İliak kanat anahtarları: z, [P(x,y)], [M(x,y)], [A(x,y)], kalınlık */
@@ -42,38 +41,48 @@ export function pelvisBones(cfg: PhantomConfig): Structure[] {
   const out: Structure[] = [];
   const hip = (s: number) => cfg.implant === 'hipBilateral' || (cfg.implant === 'hipRight' && s < 0);
   for (const s of [-1, 1]) {
-    out.push(
-      structure('iliak kemik', 688, 852, (z, o) => {
-        const a = iliumAt(z);
-        if (!a) return;
-        boneBand(o, [a.P, a.M, a.A], s, a.th);
-      }),
-    );
-    // Asetabulum (medial yarı) + eklem kıkırdağı + femur başı
+    // --- kalça kemiği: ilium + asetabulum + pubis + iskiyum (tek kaynaşık kemik)
     const hc: [number, number, number] = [s * 90, 6, 868];
     const acet = ellipsoidSection({ c: [s * 86, 6, 866], r: [33, 36, 34] });
     const acetIn = ellipsoidSection({ c: [s * 86, 6, 866], r: [31, 34, 32] });
-    const clipMed = [{ nx: s, ny: 0, d: s * s * 96 }]; // s·x ≤ 96
+    const clipMed = [{ nx: s, ny: 0, d: 96 }]; // s·x ≤ 96
     out.push(
-      structure('asetabulum', acet.zMin, acet.zMax, (z, o) => {
-        const e1 = acet.at(z), e2 = acetIn.at(z);
-        if (e1) o.push({ shape: e1, p: pCort, clip: clipMed });
-        if (e2) o.push({ shape: e2, p: pTrabD, clip: clipMed });
-      }),
+      mergeBones('leğen kemiği', [
+        structure('ilium', 688, 852, (z, o) => {
+          const a = iliumAt(z);
+          if (!a) return;
+          boneBand(o, [a.P, a.M, a.A], s, a.th);
+        }),
+        structure('asetabulum', acet.zMin, acet.zMax, (z, o) => {
+          const e1 = acet.at(z), e2 = acetIn.at(z);
+          if (e1) o.push({ shape: e1, p: pCort, clip: clipMed });
+          if (e2) o.push({ shape: e2, p: pTrab, clip: clipMed });
+        }),
+        tube('üst pubik ramus', smoothPath([[s * 76, -14, 866, 10], [s * 50, -40, 876, 9], [s * 14, -58, 884, 9]]), pCort, { lumen: [pTrab, 2] }),
+        structure('simfiz', 868, 908, (_z, o) => {
+          o.push({ shape: ell(s * 10, -60, 8.5, 14), p: pCort });
+          o.push({ shape: ell(s * 10, -60, 7, 12.5), p: pTrab });
+        }),
+        tube('alt pubik ramus', smoothPath([[s * 10, -54, 906, 7], [s * 34, -34, 918, 7], [s * 52, 10, 926, 8]]), pCort, { lumen: [pTrab, 2] }),
+        tube('iskiyum', smoothPath([[s * 74, 30, 872, 15], [s * 68, 38, 900, 14], [s * 60, 36, 926, 13]]), pCort, { lumen: [pTrab, 2] }),
+      ]),
     );
-    out.push(ellipsoid('eklem aralığı', { c: hc, r: [26, 26, 26] }, props('cartilage')));
+    // eklem yüzü (subkondral plak) ve eklem kıkırdağı
+    out.push(ellipsoid('leğen kemiği', { c: hc, r: [27.6, 27.6, 27.6] }, pCort, [{ nx: s, ny: 0, d: 96 }]));
+    out.push(ellipsoid('kalça eklemi kıkırdağı', { c: hc, r: [26, 26, 26] }, props('cartilage')));
+    // --- uyluk kemiği (baş + boyun + trokanterler + cisim)
+    const femur: Structure[] = [];
     if (!hip(s)) {
-      out.push(ellipsoid('femur başı korteks', { c: hc, r: [24, 24, 24] }, pCort));
-      out.push(ellipsoid('femur başı', { c: hc, r: [22.6, 22.6, 22.6] }, pTrab));
-      // fovea
-      out.push(ellipsoid('fovea', { c: [s * 70, 6, 872], r: [3, 4, 4] }, props('softTissue')));
+      femur.push(ellipsoid('baş', { c: hc, r: [24, 24, 24] }, pCort));
+      femur.push(ellipsoid('baş iç', { c: hc, r: [22.6, 22.6, 22.6] }, pTrab));
     }
-    out.push(tube('femur boynu', [[s * 96, 6, 872, 16], [s * 112, 10, 884, 15], [s * 122, 12, 896, 16]], pCort, { lumen: [pTrab, 2] }));
-    out.push(ellipsoid('büyük trokanter', { c: [s * 132, 18, 890], r: [18, 22, 24] }, pCort));
-    out.push(ellipsoid('büyük trokanter iç', { c: [s * 132, 18, 890], r: [16.5, 20.5, 22.5] }, pTrab));
-    out.push(ellipsoid('küçük trokanter', { c: [s * 108, 30, 918], r: [9, 9, 11] }, pCort));
-    out.push(
-      tube('femur cismi', smoothPath([
+    femur.push(tube('boyun', [[s * 96, 6, 872, 16], [s * 112, 10, 884, 15], [s * 122, 12, 896, 16]], pCort, { lumen: [pTrab, 2] }));
+    femur.push(ellipsoid('büyük trokanter', { c: [s * 132, 18, 890], r: [18, 22, 24] }, pCort));
+    femur.push(ellipsoid('büyük trokanter iç', { c: [s * 132, 18, 890], r: [16.5, 20.5, 22.5] }, pTrab));
+    femur.push(ellipsoid('küçük trokanter', { c: [s * 108, 30, 918], r: [9, 9, 11] }, pCort));
+    femur.push(ellipsoid('küçük trokanter iç', { c: [s * 108, 30, 918], r: [7, 7, 9] }, pTrab));
+    femur.push(
+      tube('cisim', smoothPath([
         [s * 124, 14, 900, 17],
         [s * 118, 12, 950, 15],
         [s * 110, 8, 1030, 14],
@@ -83,20 +92,12 @@ export function pelvisBones(cfg: PhantomConfig): Structure[] {
         [s * 88, 20, 1315, 26],
       ], 3), pCort, { lumen: [pMarrow, 5.5] }),
     );
+    out.push(mergeBones('uyluk kemiği (femur)', femur));
+    if (!hip(s)) out.push(ellipsoid('fovea', { c: [s * 70, 6, 872], r: [3, 4, 4] }, props('softTissue')));
     // tibia (topogram/uzun FOV için)
     out.push(tube('tibia', smoothPath([[s * 84, 22, 1330, 24], [s * 82, 14, 1380, 17], [s * 80, 10, 1500, 12], [s * 80, 18, 1700, 14]], 3), pCort, { lumen: [pMarrow, 4] }));
     out.push(tube('fibula', [[s * 110, 34, 1350, 7], [s * 108, 34, 1500, 6], [s * 106, 36, 1700, 7]], pCort));
     out.push(ellipsoid('patella', { c: [s * 88, -30, 1295], r: [20, 9, 22] }, pCort));
-    // Pubis ve iskiyum
-    out.push(tube('üst pubik ramus', smoothPath([[s * 76, -14, 866, 10], [s * 50, -40, 876, 9], [s * 14, -58, 884, 9]]), pCort, { lumen: [pTrab, 2] }));
-    out.push(
-      structure('simfiz', 868, 908, (_z, o) => {
-        o.push({ shape: ell(s * 10, -60, 8.5, 14), p: pCort });
-        o.push({ shape: ell(s * 10, -60, 7, 12.5), p: pTrab });
-      }),
-    );
-    out.push(tube('alt pubik ramus', smoothPath([[s * 10, -54, 906, 7], [s * 34, -34, 918, 7], [s * 52, 10, 926, 8]]), pCort, { lumen: [pTrab, 2] }));
-    out.push(tube('iskiyum', smoothPath([[s * 74, 30, 872, 15], [s * 68, 38, 900, 14], [s * 60, 36, 926, 13]]), pCort, { lumen: [pTrab, 2] }));
   }
   return out;
 }

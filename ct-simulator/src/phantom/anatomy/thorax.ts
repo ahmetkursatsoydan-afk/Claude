@@ -3,7 +3,7 @@
  * özofagus, sternum, kaburgalar ve kostal kıkırdaklar, klavikulalar, skapulalar,
  * humerus başları, lenf nodları.
  */
-import { axisEllipsoid, ell, ellipsoid, ellipsoidSection, props, seg, smoothPath, structure, tube, type TubePt } from '../primitives';
+import { axisEllipsoid, ell, ellipsoid, ellipsoidSection, props, seg, smoothPath, structure, tube, tubeTree, type TubePt } from '../primitives';
 import type { PaintProps, PhantomConfig, Structure } from '../types';
 import { interpTable, spineY, torsoAt, vert } from './common';
 import { growTree } from './lungTree';
@@ -146,15 +146,19 @@ export function lungTrees(cfg: PhantomConfig): Structure[] {
   const vein = props('blood', { comp: 'pulmVein', maskMaxW: 0.5 });
   const wall = props('softTissue', { maskMaxW: 0.5 });
   const air = props('air', { maskMaxW: 0.5 });
-  const arteries = growTree(cfg.seed * 13 + 1, 6.5, 0.75, 128, 7);
-  const veins = growTree(cfg.seed * 13 + 7, 6, 0.75, 96, 7, [0, 8, 14]);
-  const bronchi = growTree(cfg.seed * 13 + 1, 5.2, 0.72, 96, 4, [3, -3, 2]);
-  for (const s of arteries) out.push(tube('pulmoner arter dalı', s.pts, art));
-  for (const s of veins) out.push(tube('pulmoner ven dalı', s.pts, vein));
-  for (const s of bronchi) {
-    const pts = s.pts.map((p): TubePt => [p[0], p[1], p[2], p[3] * 0.9 + 1.0]);
-    out.push(tube('bronş', pts, wall, { lumen: [air, 1.0 + 0.15 * (4 - s.gen)] }));
-  }
+  const arteries = growTree(cfg.seed * 13 + 1, 1.0, 460, 10);
+  const veins = growTree(cfg.seed * 13 + 7, 0.95, 340, 10, [0, 8, 14]);
+  const bronchi = growTree(cfg.seed * 13 + 1, 0.56, 460, 6, [3.5, -3.5, 2]);
+  out.push(tubeTree('akciğer atardamarı dalı', arteries, art));
+  out.push(tubeTree('akciğer toplardamarı dalı', veins, vein));
+  out.push(
+    tubeTree(
+      'bronş (hava yolu)',
+      bronchi.map((s) => ({ pts: s.pts.map((p): TubePt => [p[0], p[1], p[2], p[3] * 0.85 + 0.75]), lumen: 0.65 + 0.12 * (6 - s.gen) })),
+      wall,
+      air,
+    ),
+  );
   return out;
 }
 
@@ -266,7 +270,7 @@ export function sternum(): Structure[] {
 export function shoulderGirdle(cfg: PhantomConfig): Structure[] {
   const out: Structure[] = [];
   for (const s of [-1, 1]) {
-    out.push(tube('klavikula', smoothPath([[s * 16, -70, 316, 8], [s * 50, -66, 310, 7], [s * 100, -42, 302, 6.5], [s * 140, -6, 296, 7], [s * 158, 16, 296, 8]], 4), pCort(), { lumen: [pTrab(66), 2] }));
+    out.push(tube('klavikula', smoothPath([[s * 16, -46, 317, 8], [s * 48, -40, 311, 6.5], [s * 92, -8, 304, 6], [s * 132, 14, 298, 6.5], [s * 154, 26, 296, 7]], 4), pCort(), { lumen: [pTrab(66), 2] }));
     // skapula
     out.push(
       structure('skapula', 288, 478, (z, o) => {
@@ -289,8 +293,8 @@ export function shoulderGirdle(cfg: PhantomConfig): Structure[] {
           }
         } else {
           // akromion
-          o.push({ shape: seg(s * 125, 92, s * 162, 46, 6), p: pCort() });
-          o.push({ shape: seg(s * 125, 92, s * 162, 46, 4.4), p: pTrab(68) });
+          o.push({ shape: seg(s * 118, 70, s * 156, 34, 5.5), p: pCort() });
+          o.push({ shape: seg(s * 118, 70, s * 156, 34, 4), p: pTrab(68) });
         }
         if (z > 306 && z < 322) o.push({ shape: seg(s * 132, 30, s * 116, 2, 5), p: pCort() }); // korakoid
       }),

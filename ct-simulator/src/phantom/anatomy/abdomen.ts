@@ -29,6 +29,20 @@ export function liver(): Structure[] {
   out.push(tube('sağ portal ven', smoothPath([[-32, 10, 592, 6], [-60, 10, 588, 5], [-84, 16, 596, 4], [-104, 22, 612, 2.6]]), pv));
   out.push(tube('sağ ön portal dal', smoothPath([[-60, 10, 588, 4], [-80, -14, 572, 3], [-96, -30, 560, 2]]), pv));
   out.push(tube('sol portal ven', smoothPath([[-32, 10, 592, 5], [-14, -8, 578, 4.5], [8, -28, 566, 3.8], [36, -36, 556, 2.4]]), pv));
+  // ikincil dallar
+  const rnd = mulberry(4242);
+  const roots: [number, number, number, PaintProps, string][] = [
+    [-84, 16, 596, pv, 'portal ven dalı'], [-60, 10, 588, pv, 'portal ven dalı'], [-96, -30, 560, pv, 'portal ven dalı'], [-104, 22, 612, pv, 'portal ven dalı'], [8, -28, 566, pv, 'portal ven dalı'],
+    [-58, 18, 518, hv, 'hepatik ven dalı'], [-96, 0, 535, hv, 'hepatik ven dalı'], [-36, -10, 522, hv, 'hepatik ven dalı'], [-46, -48, 545, hv, 'hepatik ven dalı'],
+  ];
+  for (const [x, y, z, p2, nm] of roots)
+    for (let i = 0; i < 6; i++) {
+      const th = rnd() * 6.28, zz = (rnd() - 0.4) * 34, l = 22 + rnd() * 26;
+      const ex = x + Math.cos(th) * l, ey = y + Math.sin(th) * l, ez = z + zz;
+      const q = ((ex + 64) / 78) ** 2 + ((ey - 14) / 78) ** 2 + ((ez - 592) / 80) ** 2;
+      if (q > 1 && !(ex > -20 && ex < 60 && ey < -14 && ey > -52)) continue;
+      out.push(tube(nm, smoothPath([[x, y, z, 2.6], [(x + ex) / 2 + (rnd() - 0.5) * 10, (y + ey) / 2 + (rnd() - 0.5) * 10, (z + ez) / 2, 1.9], [ex, ey, ez, 0.9]]), p2));
+    }
   // hepatik arter
   out.push(tube('hepatik arter', smoothPath([[5, -2, 588, 2.6], [-18, 2, 592, 2.4], [-34, 4, 590, 2]]), props('blood', { comp: 'artery' })));
   // safra kesesi
@@ -77,11 +91,11 @@ export function stomachAndDuodenum(): Structure[] {
   const stomach = smoothPath([
     [52, 34, 524, 30],
     [64, 6, 548, 32],
-    [62, -24, 572, 29],
-    [46, -46, 594, 24],
-    [18, -56, 610, 19],
-    [-8, -48, 614, 13],
-    [-28, -34, 612, 12],
+    [60, -18, 572, 28],
+    [44, -32, 594, 23],
+    [18, -38, 610, 18],
+    [-8, -34, 614, 13],
+    [-28, -30, 612, 12],
   ], 3);
   const duo = smoothPath([
     [-28, -34, 612, 12],
@@ -118,11 +132,16 @@ export function pancreas(): Structure[] {
   ];
 }
 
+/** Retroperitoneal oluk: böbreklerin yattığı paravertebral yağ yatağı (karaciğer/barsaktan önce boyanır) */
+export function retroperitoneum(): Structure[] {
+  return [-1, 1].map((s) => ellipsoid('perirenal yağ', { c: [s * 68, 50, s > 0 ? 618 : 632], r: [40, 33, 84] }, props('fat', { tex: { kind: 'noise', amp: 0.03, scale: 3, seed: 79 } })));
+}
+
 export function kidneys(): Structure[] {
   const out: Structure[] = [];
   const defs: [number, [number, number, number], [number, number, number]][] = [
-    [1, [74, 62, 618], [0.16, 0.26, 0.95]],
-    [-1, [-72, 66, 634], [-0.16, 0.26, 0.95]],
+    [1, [70, 55, 618], [0.16, 0.24, 0.95]],
+    [-1, [-69, 57, 634], [-0.16, 0.24, 0.95]],
   ];
   for (const [s, c, dir] of defs) {
     out.push(ellipsoid('perirenal yağ', axisEllipsoid([c[0], c[1], c[2]], dir, [66, 36, 30]), props('fat', { tex: { kind: 'noise', amp: 0.03, scale: 3, seed: 79 } })));
@@ -171,37 +190,38 @@ export function bowel(cfg: PhantomConfig): Structure[] {
   const fluid = props('bowelFluid');
   const gas = props('bowelGas');
   const feces = props('feces', { tex: { kind: 'mottle', amp: 1, scale: 3.2, seed: 81, thr: 0.18 } });
+  out.push(ellipsoid('mezorektal yağ', { c: [0, 62, 862], r: [38, 34, 56] }, props('fatDirty')));
   // Kolon
   const colon = smoothPath([
-    [-88, -6, 785, 28],
-    [-98, 18, 740, 26],
-    [-104, 24, 690, 25],
-    [-100, 6, 650, 24],
-    [-84, -30, 640, 23],
-    [-50, -62, 668, 22],
-    [0, -72, 690, 21],
-    [52, -62, 662, 22],
-    [88, -18, 610, 22],
-    [96, 22, 600, 21],
-    [100, 36, 650, 20],
-    [98, 32, 720, 19],
-    [86, 16, 778, 18],
-    [52, -14, 805, 17],
-    [12, -22, 796, 16],
-    [-14, 12, 808, 16],
-    [-4, 66, 826, 19],
-    [0, 82, 860, 20],
-    [0, 76, 895, 15],
-    [0, 66, 925, 9],
-  ], 3);
-  out.push(hollowViscus('kolon', colon, wall, feces, gas, 2.5, -50));
+    [-80, 8, 790, 24],
+    [-84, 20, 740, 24],
+    [-86, 26, 690, 22],
+    [-86, 10, 655, 21],
+    [-74, -14, 640, 20],
+    [-46, -30, 666, 19],
+    [0, -34, 690, 18],
+    [48, -30, 664, 19],
+    [80, -4, 616, 20],
+    [90, 26, 600, 18],
+    [92, 40, 650, 16],
+    [90, 36, 720, 15],
+    [80, 22, 778, 15],
+    [50, -8, 805, 15],
+    [12, -16, 796, 15],
+    [-14, 12, 808, 15],
+    [-4, 58, 826, 17],
+    [0, 70, 860, 18],
+    [0, 68, 895, 14],
+    [0, 62, 925, 9],
+  ], 3).map((p): TubePt => [p[0], p[1], p[2], p[3] * (1 + 0.13 * Math.sin(p[2] * 0.21 + p[0] * 0.19))]);
+  out.push(hollowViscus('kolon', colon, wall, feces, gas, 2.2, -40));
   // İnce barsak ansları
-  const nLoops = 16;
+  const nLoops = 24;
   for (let L = 0; L < nLoops; L++) {
-    let x = -70 + rnd() * 140, y = -70 + rnd() * 90, z = 655 + rnd() * 150;
+    let x = -70 + rnd() * 140, y = -40 + rnd() * 60, z = 655 + rnd() * 150;
     const pts: TubePt[] = [];
     let ang = rnd() * Math.PI * 2, angZ = (rnd() - 0.5) * 1.2;
-    const r = 10 + rnd() * 3;
+    const r = 9 + rnd() * 3;
     for (let k = 0; k < 10; k++) {
       pts.push([x, y, z, r]);
       ang += (rnd() - 0.5) * 1.6;
@@ -210,17 +230,17 @@ export function bowel(cfg: PhantomConfig): Structure[] {
       x += Math.cos(ang) * step * Math.cos(angZ);
       y += Math.sin(ang) * step * Math.cos(angZ) * 0.8;
       z += Math.sin(angZ) * step;
-      x = Math.max(-95, Math.min(95, x));
-      y = Math.max(-82, Math.min(40, y));
+      x = Math.max(-84, Math.min(84, x));
+      y = Math.max(-42, Math.min(34, y));
       z = Math.max(640, Math.min(840, z));
     }
     const gassy = rnd() < 0.25;
-    out.push(hollowViscus('ince barsak', smoothPath(pts, 3), wall, gassy ? gas : fluid, gassy ? null : gas, 2, gassy ? null : -60 - rnd() * 10));
+    out.push(hollowViscus('ince barsak', smoothPath(pts, 3), wall, gassy ? gas : fluid, gassy ? null : gas, 2, gassy ? null : -44 - rnd() * 6));
   }
   // mezenterik damarlar
   for (let k = 0; k < 10; k++) {
     const z0 = 640 + k * 14;
-    const tx = (rnd() - 0.5) * 140, ty = -40 - rnd() * 30;
+    const tx = (rnd() - 0.5) * 140, ty = -14 - rnd() * 26;
     out.push(tube('mezenterik arter', smoothPath([[8, -12 - k, z0, 1.6], [(8 + tx) / 2, (ty - 12) / 2, z0 + 8, 1.3], [tx, ty, z0 + 16, 0.9]]), props('blood', { comp: 'artery' })));
     out.push(tube('mezenterik ven', smoothPath([[4, -18 - k, z0 + 3, 2], [(4 + tx) / 2 + 4, (ty - 18) / 2, z0 + 11, 1.6], [tx + 5, ty + 2, z0 + 19, 1.1]]), props('blood', { comp: 'portal' })));
   }
@@ -228,7 +248,7 @@ export function bowel(cfg: PhantomConfig): Structure[] {
 }
 
 export function abdomen(cfg: PhantomConfig): Structure[] {
-  return [...bowel(cfg), ...stomachAndDuodenum(), ...liver(), ...spleen(), ...pancreas(), ...kidneys()];
+  return [...bowel(cfg), ...stomachAndDuodenum(), ...liver(), ...spleen(), ...pancreas()];
 }
 
 export { ell, ellipsoidSection };
