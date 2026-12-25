@@ -32,6 +32,8 @@ export const machine = {
   patientVisible: true,
   injector: false,
   interlockMsg: '',
+  /** animasyon hız çarpanı (1 = gerçek zaman) */
+  timeScale: 1,
 };
 
 export type Machine = typeof machine;
@@ -43,8 +45,9 @@ export function onMachineUi(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-export function tickMachine(dt: number, now: number): void {
+export function tickMachine(dtReal: number, now: number): void {
   const m = machine;
+  const dt = dtReal * m.timeScale;
   // manuel kontrol
   if (m.manualH) m.targetH = Math.min(TABLE_MAX_H, Math.max(TABLE_MIN_H, m.tableH + m.manualH * 0.2));
   if (m.manualT) m.targetT = Math.min(T_MAX, Math.max(T_MIN, m.tableT + m.manualT * 400));

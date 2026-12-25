@@ -71,12 +71,16 @@ const inWall = (L: TorsoLayers) => toEll(L.muscle, -9);
 
 export function buildPhantom(cfg: PhantomConfig): PhantomModel {
   const h = head(cfg);
+  // kasık hizasının altında uyluklar gövdenin önüne geçer (perine arada kalır)
+  const CROTCH = 908;
+  const wall = bodyWall(cfg);
   const s: Structure[] = [
     ...table(),
     ...arms(cfg),
+    ...wall.map((s) => ({ ...s, zMin: CROTCH + 0.01 })),
     ...legs(cfg),
     ...h.soft,
-    ...bodyWall(cfg),
+    ...wall.map((s) => ({ ...s, zMax: CROTCH })),
     ...fit(shoulderBridge(), cfg),
     ...moving(fit(fissures(), cfg, inCavity), 0.6),
     ...moving(fit(lungTrees(cfg), cfg, inCavity), 0.6),

@@ -105,8 +105,11 @@ const OUTLINE = [
   [780, 14, 175, 104, 2.45],
   [840, 14, 182, 104, 2.5],
   [880, 15, 183, 104, 2.5],
-  [915, 17, 176, 101, 2.4],
-  [935, 20, 150, 92, 2.2],
+  [905, 16, 178, 102, 2.4],
+  [925, 19, 158, 95, 2.3],
+  [945, 21, 116, 78, 2.15],
+  [962, 23, 60, 48, 2],
+  [972, 24, 18, 14, 2],
 ];
 
 /** [z, yağ ön, yan, arka, kas ön, yan, arka] (orta habitus) */
@@ -146,7 +149,7 @@ export interface TorsoLayers {
 }
 
 export const TORSO_Z0 = 205;
-export const TORSO_Z1 = 935;
+export const TORSO_Z1 = 972;
 
 function inset(e: Ell, ant: number, lat: number, post: number): Ell {
   return { cx: e.cx, cy: e.cy + (ant - post) / 2, rx: e.rx - lat, ry: e.ry - (ant + post) / 2, n: e.n };

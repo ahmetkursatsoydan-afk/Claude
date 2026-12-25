@@ -12,6 +12,8 @@ import type { SliceRequest, SliceResult } from '../sim/protocol';
 import { KERNELS } from '../physics/kernels';
 import { heightForCenter, isoYp, TABLE_SCAN_MIN_H, TOPO_SPEED, T_LOAD } from '../scene/dims';
 import { torsoAt } from '../phantom/anatomy/common';
+import type { PhantomConfig } from '../phantom/types';
+import type { Breathing } from '../sim/scan';
 
 const S = () => useApp.getState();
 let abortFlag = false;
@@ -212,7 +214,7 @@ function seriesName(p: { thickness: number; kernel: string; recon: string; irLev
   return `${p.thickness} mm ${k} ${p.recon === 'IR' ? `IR-${p.irLevel}` : 'FBP'}`;
 }
 
-function createSeries(p: ScanParams, plan: ScanPlan, base: SliceRequest, seed: number, reconOverride?: Partial<ScanParams>): SeriesData {
+function createSeries(p: ScanParams, plan: ScanPlan, base: SliceRequest, seed: number, reconOverride?: Partial<ScanParams>, cfg?: PhantomConfig): SeriesData {
   const pp = { ...p, ...reconOverride };
   const id = `S${Date.now().toString(36)}${seriesCounter}`;
   const z0 = Math.min(p.scanStart, p.scanEnd), z1 = Math.max(p.scanStart, p.scanEnd);
@@ -220,6 +222,7 @@ function createSeries(p: ScanParams, plan: ScanPlan, base: SliceRequest, seed: n
   const zs = Array.from({ length: n }, (_, i) => z0 + i * pp.interval);
   const sd: SeriesData = {
     id,
+    cfg: cfg ?? { ...S().patient.cfg },
     base: { ...base, thickness: pp.thickness, kernel: pp.kernel, recon: pp.recon, irLevel: pp.irLevel, mar: pp.mar, dfov: pp.dfov, matrix: pp.matrix, reconCx: pp.reconCx, scatterCorr: pp.scatterCorr },
     params: pp,
     plan,
@@ -275,9 +278,8 @@ function dispatchSlice(sd: SeriesData, idx: number, prio: number, debug = false)
   const z = sd.zs[idx];
   const ps = plannedAt(sd.plan, z);
   const req: SliceRequest = { ...sd.base, z, mAsEff: ps.mAsEff, timeS: ps.t, tAcq: ps.tAcq, debug };
-  const cfg = S().patient.cfg;
   getPool()
-    .run<SliceResult>({ type: 'slice', cfg, req }, prio)
+    .run<SliceResult>({ type: 'slice', cfg: sd.cfg, req }, prio)
     .then((r) => {
       sd.slices[idx] = r.hu;
       sd.stats[idx] = r.stats;
@@ -471,9 +473,43 @@ export function retroRecon(override: Partial<ScanParams>) {
   const p = src.params;
   const pp = { ...p, ...override };
   if (pp.thickness < ROW_WIDTH) return log('Kesit kalınlığı dedektör satırından ince olamaz.', 'warn');
-  const sd = createSeries(p, src.plan, { ...src.base }, src.seed, override);
+  const sd = createSeries(p, src.plan, { ...src.base }, src.seed, override, src.cfg);
   log(`Retrospektif rekonstrüksiyon: ${seriesName(pp)} (${sd.zs.length} görüntü) – aynı ham veri.`, 'ok');
   startRecon(sd, sd.zs.map((_, i) => i));
+}
+
+/** Verilen ayarlarla tek bir hızlı önizleme kesiti (seri oluşturmaz). */
+export function previewSlice(p: ScanParams, z: number): Promise<SliceResult> {
+  const plan = planScan(p, dwProfile());
+  const ps = plannedAt(plan, z);
+  const req: SliceRequest = { ...buildBase(p, plan, 77), z, quality: 'fast', matrix: 384, mAsEff: ps.mAsEff, timeS: ps.t, tAcq: ps.tAcq };
+  return getPool().run<SliceResult>({ type: 'slice', cfg: { ...S().patient.cfg }, req }, -40);
+}
+
+/**
+ * "Ya şöyle olsaydı?" – kaynak serinin aynısını tek değişiklikle yeniden hesaplar (aynı kesit
+ * konumları). Yalnızca rekonstrüksiyon değişiyorsa aynı ham veri, aksi hâlde yeni gürültü tohumu.
+ * Önce bakılan kesit, sonra ona yakın olanlar hesaplanır.
+ */
+export function startWhatIf(srcId: string, name: string, override: Partial<ScanParams>, extra: { cfg?: Partial<PhantomConfig>; breathing?: Breathing } = {}, focus = 0): string | null {
+  const src = seriesStore.get(srcId);
+  if (!src) return null;
+  const p = { ...src.params, ...override, interval: src.params.interval };
+  const plan = planScan(p, dwProfile());
+  const reconOnly = Object.keys(override).every((k) => ['thickness', 'kernel', 'recon', 'irLevel', 'mar', 'scatterCorr'].includes(k)) && !extra.cfg && !extra.breathing;
+  const seed = reconOnly ? src.seed : (src.seed + 1009) % 1e9;
+  const br = extra.breathing;
+  const base: SliceRequest = {
+    ...buildBase(p, plan, seed),
+    isoYp: src.base.isoYp,
+    ...(br ? { breathAmp: BREATHING[br].amp, breathStartS: BREATHING[br].start } : { breathAmp: src.base.breathAmp, breathStartS: src.base.breathStartS }),
+  };
+  const sd = createSeries(p, plan, base, seed, undefined, { ...src.cfg, ...extra.cfg });
+  S().updateSeries(sd.id, { name });
+  S().set({ scan: { ...S().scan, reconDone: 0, reconTotal: sd.zs.length, reconSeriesId: sd.id } });
+  const order = sd.zs.map((_, i) => i).sort((a, b) => Math.abs(a - focus) - Math.abs(b - focus));
+  order.forEach((idx, k) => dispatchSlice(sd, idx, -30 + k));
+  return sd.id;
 }
 
 export function isBusy(): boolean {

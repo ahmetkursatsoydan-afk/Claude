@@ -14,7 +14,7 @@ import { buildPatientMesh } from './patient';
 import { laserUniforms } from './lasers';
 import { H_ISO, isoYp } from './dims';
 
-export type CameraPreset = 'genel' | 'yan' | 'on' | 'ust' | 'gantri' | 'konsol' | 'arka';
+export type CameraPreset = 'genel' | 'yan' | 'on' | 'ust' | 'gantri' | 'konsol' | 'arka' | 'hizala' | 'isin';
 
 const PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
   genel: { pos: [3.3, 2.15, 4.3], target: [0, 0.95, 1.0] },
@@ -24,6 +24,8 @@ const PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [nu
   gantri: { pos: [0.85, 1.3, 1.25], target: [0, 1.0, 0.0] },
   konsol: { pos: [-4.75, 1.55, 2.4], target: [0, 1.0, 0.9] },
   arka: { pos: [-2.2, 1.9, -2.6], target: [0, 1.0, 0.3] },
+  hizala: { pos: [2.5, 1.25, 1.35], target: [0, 0.95, 0.95] },
+  isin: { pos: [1.75, 1.5, 2.75], target: [0, 1.0, 0.15] },
 };
 
 export class SceneController {
@@ -121,6 +123,23 @@ export class SceneController {
     // ayakta/yürürken kollar yanda
     this.patientStand = cfg.arms === 'up' ? buildPatientMesh({ ...cfg, arms: 'down' }) : null;
     if (this.patientStand) this.scene.add(this.patientStand);
+  }
+
+  /** Cihaz parçalarının ekrandaki konumu (öğretici etiketler için). */
+  anchors(): { id: string; x: number; y: number; vis: boolean }[] {
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+    const rot = machine.rotorAngle;
+    const pts: [string, THREE.Vector3][] = [
+      ['gantri', new THREE.Vector3(-0.62, 1.72, 0.47)],
+      ['masa', new THREE.Vector3(0.24, machine.tableH - 0.02, 1.75)],
+      ['acıklık', new THREE.Vector3(0.0, 1.33, 0.47)],
+      ['tup', new THREE.Vector3(-Math.sin(rot) * 0.68, H_ISO + Math.cos(rot) * 0.68, 0.05)],
+      ['dedektor', new THREE.Vector3(Math.sin(rot) * 0.5, H_ISO - Math.cos(rot) * 0.5, 0.05)],
+    ];
+    return pts.map(([id, v]) => {
+      const q = v.clone().project(this.camera);
+      return { id, x: ((q.x + 1) / 2) * w, y: ((1 - q.y) / 2) * h, vis: q.z < 1 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1 };
+    });
   }
 
   setPreset(p: CameraPreset) {

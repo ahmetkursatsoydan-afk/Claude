@@ -64,7 +64,7 @@ export function buildRequest(src: FormationSource, over: Partial<SliceRequest> =
 let mainGen = 0;
 
 /** Ana aşama verilerini hesapla; ardından iteratif rekonstrüksiyonu arka planda başlat. */
-export async function runFormation(src: FormationSource = S().formation.src): Promise<void> {
+export async function runFormation(src: FormationSource = S().formation.src, withIterative = true): Promise<void> {
   const gen = ++mainGen;
   setF({ src, status: 'running', msg: 'Fantom → sinogram → rekonstrüksiyon hesaplanıyor…' });
   const { cfg, req } = buildRequest(src);
@@ -75,7 +75,7 @@ export async function runFormation(src: FormationSource = S().formation.src): Pr
     formationData.main = r;
     formationData.iter = null;
     setF({ status: 'done', msg: `Hesaplandı (${(r.ms / 1000).toFixed(1)} s) · ${r.geo.nv} görünüm × ${r.geo.nb} kanal`, ver: S().formation.ver + 1, iterStatus: 'idle' });
-    void runIterative(S().formation.iterOpts);
+    if (withIterative) void runIterative(S().formation.iterOpts);
   } catch (e) {
     if (gen !== mainGen) return;
     setF({ status: 'error', msg: 'Hesaplama hatası: ' + String(e).slice(0, 160) });

@@ -1,6 +1,7 @@
 /** Büyük veri dizileri (topogram, seriler) – reaktif olmayan depolar. */
 import type { SliceDebug, SliceRequest, SliceStats } from '../sim/protocol';
 import type { PlannedSlice, ScanPlan, ScanParams } from '../sim/scan';
+import type { PhantomConfig } from '../phantom/types';
 
 export interface TopogramData {
   view: 'AP' | 'LAT';
@@ -22,6 +23,8 @@ export const topoStore: { current: TopogramData | null } = { current: null };
 
 export interface SeriesData {
   id: string;
+  /** çekim anındaki hasta yapılandırması (kollar, implant…) */
+  cfg: PhantomConfig;
   base: SliceRequest;
   params: ScanParams;
   plan: ScanPlan;
