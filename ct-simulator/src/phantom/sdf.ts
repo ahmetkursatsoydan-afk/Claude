@@ -1,0 +1,142 @@
+/**
+ * İşaretli uzaklık alanı (SDF) yardımcıları: 3B hasta modeli ve BT fantomunun serbest biçimli
+ * yapıları (kafa tabanı, kaslar, leğen kemiği…) aynı ilkelleri kullanır. İçeride negatif, mm.
+ */
+import type { FieldShape } from './types';
+
+/** Yumuşak birleşim / kesişim */
+export const smin = (a: number, b: number, k: number): number => {
+  const h = k - Math.abs(a - b);
+  return (a < b ? a : b) - (h > 0 ? (h * h) / (4 * k) : 0);
+};
+export const smax = (a: number, b: number, k: number): number => -smin(-a, -b, k);
+/** Math.hypot sıcak döngüde çok yavaş */
+export const hyp = (a: number, b: number, c = 0): number => Math.sqrt(a * a + b * b + c * c);
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const smooth = (a: number, b: number, v: number) => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+/** Yumuşak tümsek: c'de 1, s genişliğinde Gauss */
+export const bump = (v: number, c: number, s: number) => {
+  const t = (v - c) / s;
+  return Math.exp(-t * t);
+};
+
+/** Elipsoit (birinci derece uzaklık) */
+export function elli(x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): number {
+  const dx = (x - cx) / rx, dy = (y - cy) / ry, dz = (z - cz) / rz;
+  const k0 = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const ex = dx / rx, ey = dy / ry, ez = dz / rz;
+  const k1 = Math.sqrt(ex * ex + ey * ey + ez * ez);
+  return k1 < 1e-9 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
+}
+/** İki ucu farklı yarıçaplı kapsül */
+export function cone(x: number, y: number, z: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, ra: number, rb: number): number {
+  const ux = bx - ax, uy = by - ay, uz = bz - az;
+  let t = ((x - ax) * ux + (y - ay) * uy + (z - az) * uz) / (ux * ux + uy * uy + uz * uz);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = x - ax - ux * t, dy = y - ay - uy * t, dz = z - az - uz * t;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) - (ra + (rb - ra) * t);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Örneklenmiş kesitler                                                       */
+/* ------------------------------------------------------------------------ */
+
+/** Kaba düğüm ızgarası (hasta koordinatı, mm) */
+export interface FieldGrid {
+  x0: number;
+  y0: number;
+  h: number;
+  nx: number;
+  ny: number;
+}
+
+export function fieldGrid(x0: number, x1: number, y0: number, y1: number, h: number): FieldGrid {
+  return { x0, y0, h, nx: Math.ceil((x1 - x0) / h) + 1, ny: Math.ceil((y1 - y0) / h) + 1 };
+}
+
+/** Düğümlerde değerlendirir. */
+export function sampleField(g: FieldGrid, f: (x: number, y: number, i: number) => number, out?: Float32Array): Float32Array {
+  const d = out ?? new Float32Array(g.nx * g.ny);
+  let i = 0;
+  for (let b = 0; b < g.ny; b++) {
+    const y = g.y0 + b * g.h;
+    for (let a = 0; a < g.nx; a++, i++) d[i] = f(g.x0 + a * g.h, y, i);
+  }
+  return d;
+}
+
+/** Çift doğrusal okuma; ızgara dışında kenar değeri. */
+export function readField(g: FieldGrid, d: Float32Array, x: number, y: number): number {
+  const u = clamp((x - g.x0) / g.h, 0, g.nx - 1.001), v = clamp((y - g.y0) / g.h, 0, g.ny - 1.001);
+  const a = u | 0, b = v | 0, fu = u - a, fv = v - b, i = b * g.nx + a;
+  const p = d[i] + (d[i + 1] - d[i]) * fu, q = d[i + g.nx] + (d[i + g.nx + 1] - d[i + g.nx]) * fu;
+  return p + (q - p) * fv;
+}
+
+/**
+ * Alanın `d + off < 0` bölgesini boyanabilir şekle çevirir; `off` > 0 yüzeyi içe kaydırır
+ * (kortikal tabaka gibi iç içe katmanlar aynı alanı paylaşır). Bölge boşsa null.
+ */
+export function fieldShape(g: FieldGrid, d: Float32Array, off = 0): FieldShape | null {
+  let a0 = g.nx, a1 = -1, b0 = g.ny, b1 = -1;
+  const lim = 1.2 * g.h - off;
+  for (let b = 0, i = 0; b < g.ny; b++)
+    for (let a = 0; a < g.nx; a++, i++)
+      if (d[i] < lim) {
+        if (a < a0) a0 = a;
+        if (a > a1) a1 = a;
+        if (b < b0) b0 = b;
+        b1 = b;
+      }
+  if (a1 < a0) return null;
+  a0 = Math.max(0, a0 - 1);
+  b0 = Math.max(0, b0 - 1);
+  a1 = Math.min(g.nx - 1, a1 + 1);
+  b1 = Math.min(g.ny - 1, b1 + 1);
+  return { k: 3, x0: g.x0, y0: g.y0, h: g.h, nx: g.nx, ny: g.ny, d, off, a0, a1, b0, b1 };
+}
+
+/** Kas tohumu: ada göre, uzaklığa benzer bir alan */
+export type MuscleSeed = [name: string, f: (x: number, y: number, z: number) => number];
+
+/**
+ * Kas paketi: `env` zarfının içi en yakın tohuma göre kaslara ayrılır; komşu kasların arasında
+ * `gap` mm'lik yağ düzlemi kalır (altta boyanmış yağ görünür). Zarf ızgarada hazır verilir.
+ */
+export function packMuscles(g: FieldGrid, z: number, env: Float32Array, seeds: MuscleSeed[], gap = 1.5): { shape: FieldShape | null; nameAt: (x: number, y: number) => string } {
+  const n = g.nx * g.ny, d = new Float32Array(n), who = new Uint8Array(n);
+  let i = 0;
+  for (let b = 0; b < g.ny; b++) {
+    const y = g.y0 + b * g.h;
+    for (let a = 0; a < g.nx; a++, i++) {
+      const e = env[i];
+      if (e > 1.5 * g.h) {
+        d[i] = e;
+        continue;
+      }
+      const x = g.x0 + a * g.h;
+      let p = 1e9, q = 1e9, k = 0;
+      for (let s = 0; s < seeds.length; s++) {
+        const v = seeds[s][1](x, y, z);
+        if (v < p) {
+          q = p;
+          p = v;
+          k = s;
+        } else if (v < q) q = v;
+      }
+      who[i] = k;
+      const sep = (gap - (q - p)) / 2;
+      d[i] = e > sep ? e : sep;
+    }
+  }
+  return {
+    shape: fieldShape(g, d),
+    nameAt: (x, y) => {
+      const a = clamp(Math.round((x - g.x0) / g.h), 0, g.nx - 1), b = clamp(Math.round((y - g.y0) / g.h), 0, g.ny - 1);
+      return seeds[who[b * g.nx + a]][0];
+    },
+  };
+}

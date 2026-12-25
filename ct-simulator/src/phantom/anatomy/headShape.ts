@@ -1,0 +1,127 @@
+/**
+ * Başın dış biçimi: kafa hattı (süperelips kesitler) ve üzerine işlenen yüz, kulak ayrıntıları.
+ * 3B hasta modeli ile BT fantomu aynı yüzeyi kullanır.
+ */
+import type { SweepKey } from '../primitives';
+import { clamp, cone, elli, hyp, smax, smin } from '../sdf';
+
+type Sdf = (x: number, y: number, z: number) => number;
+
+/** Kafa dış hattı (saçlı deri) – orta habitus. [z, cx, cy, rx, ry] */
+export const HEAD_KEYS: SweepKey[] = [
+  [-3, 0, 22, 6, 7],
+  [1, 0, 22, 32, 40],
+  [7, 0, 21, 48, 62],
+  [17, 0, 21, 61, 79],
+  [32, 0, 20, 70, 90],
+  [50, 0, 19, 76, 98],
+  [70, 0, 18, 79, 101],
+  [90, 0, 17, 80, 102],
+  [108, 0, 15, 79, 102],
+  [122, 0, 12, 77, 101],
+  [138, 0, 10, 74, 98],
+  [152, 0, 8, 69, 93],
+  [168, 0, 6, 64, 87],
+  [185, 0, 2, 59, 79],
+  [200, 0, -4, 56, 71],
+  [215, 0, -10, 52, 61],
+  [228, 0, -16, 44, 50],
+  [236, 0, -22, 22, 26],
+];
+
+/** z'ye göre değişen süperelips kesitlerden oluşan gövde (1 mm tablolu, birinci derece uzaklık). */
+export class Loft {
+  private t: Float32Array;
+  private n: number;
+  constructor(private z0: number, z1: number, at: (z: number) => { cy: number; rx: number; ry: number; n: number } | null) {
+    this.n = Math.round(z1 - z0) + 1;
+    this.t = new Float32Array(this.n * 4);
+    for (let i = 0; i < this.n; i++) {
+      const s = at(z0 + i)!;
+      this.t.set([s.cy, s.rx, s.ry, s.n], i * 4);
+    }
+  }
+  /** Tek değerlendirmede değer ve çözümsel türev */
+  d(x: number, y: number, z: number): number {
+    const u = clamp(z - this.z0, 0, this.n - 1);
+    const i = Math.min(this.n - 2, u | 0), w = u - i, t = this.t, o = i * 4;
+    const cy1 = t[o + 4] - t[o], rx1 = t[o + 5] - t[o + 1], ry1 = t[o + 6] - t[o + 2];
+    const cy = t[o] + cy1 * w, rx = t[o + 1] + rx1 * w, ry = t[o + 2] + ry1 * w, n = t[o + 3] + (t[o + 7] - t[o + 3]) * w;
+    const A = Math.abs(x) / rx + 1e-9, B = Math.abs(y - cy) / ry + 1e-9;
+    let g: number, gx: number, gy: number;
+    if (n < 2.01) {
+      g = Math.sqrt(A * A + B * B);
+      gx = A / (g * rx);
+      gy = B / (g * ry);
+    } else {
+      const An = Math.pow(A, n), Bn = Math.pow(B, n), S = An + Bn;
+      g = Math.pow(S, 1 / n);
+      gx = (g * An) / (S * A * rx);
+      gy = (g * Bn) / (S * B * ry);
+    }
+    const gz = gx * A * rx1 + gy * B * ry1 + (y > cy ? gy : -gy) * cy1;
+    const d = (g - 1) / Math.sqrt(gx * gx + gy * gy + gz * gz);
+    const oz = Math.abs(z - this.z0 - u);
+    return oz > 0 ? hyp(Math.max(0, d), oz) : d;
+  }
+}
+
+/**
+ * Tepede kesitler çok hızlı küçüldüğü için birinci derece uzaklık yanlarda sıfıra yakın çıkar;
+ * kafatasını saran elipsoit gerçek uzaklığa alt sınır verir.
+ */
+export const vault = (head: Loft): Sdf => (x, y, z) => {
+  const d = head.d(x, y, z);
+  return z < 46 ? Math.max(d, elli(x, y, z, 0, 19, 88, 89, 111, 98)) : d;
+};
+
+/** Baş ve yüz */
+export function headSdf(head: Sdf): Sdf {
+  return (x, y, z) => {
+    const ax = Math.abs(x);
+    let d = head(ax, y, z);
+    if (d > 34 || d < -30) return d;
+    if (z > 70) {
+      // elmacık, çene, dudak çevresi
+      d = smin(d, elli(ax, y, z, 47, -45, 131, 21, 25, 15), 20);
+      d = smin(d, cone(ax, y, z, 46, -2, 180, 17, -64, 208, 11, 14), 16);
+      d = smin(d, elli(ax, y, z, 0, -68, 207, 23, 21, 15), 13);
+      d = smin(d, elli(ax, y, z, 0, -64, 173, 31, 27, 21), 13);
+      // yanak çukuru ve çene altı
+      d = smax(d, -elli(ax, y, z, 76, -58, 172, 20, 26, 26), 18);
+      d = smax(d, -elli(ax, y, z, 0, -72, 251, 72, 56, 27), 16);
+      // kaş kemeri, göz çukuru, burun kökü
+      d = smin(d, cone(ax, y, z, 9, -80, 95, 40, -66, 91, 8.5, 8), 13);
+      d = smax(d, -elli(ax, y, z, 33, -95, 111, 19, 21, 11.5), 10);
+      d = smax(d, -elli(ax, y, z, 0, -101, 103, 11, 15, 9), 9);
+      // kapalı göz: küre üzerinde göz kapağı ve kirpik oluğu
+      let eye = elli(ax, y, z, 32.5, -63.5, 111, 15, 14.6, 12.6);
+      const lash = 114.6 - 2.6 * ((ax - 32.5) / 14) ** 2;
+      eye = smax(eye, -(hyp(z - lash, (y + 78) * 0.35) - 0.9), 1.6);
+      d = smin(d, eye, 4.5);
+      // burun
+      d = smin(d, cone(ax, y, z, 0, -80, 104, 0, -94, 138, 6.4, 7.6), 8);
+      d = smin(d, elli(ax, y, z, 0, -98, 146, 9.6, 10.6, 9.4), 6);
+      d = smin(d, elli(ax, y, z, 11.4, -90.5, 149.5, 6.6, 10.4, 7.2), 4.5);
+      d = smin(d, cone(ax, y, z, 0, -98, 152, 0, -87, 158, 3.6, 4), 4);
+      d = smax(d, -elli(ax, y, z, 6.4, -95, 157, 3.7, 7.4, 4.2), 2);
+      // dudaklar
+      d = smax(d, -cone(ax, y, z, 0, -94, 160, 0, -94, 166, 2.2, 2.6), 4);
+      d = smin(d, elli(ax, y, z, 6.5, -84.5, 170.4, 16, 9, 4.7), 3);
+      d = smin(d, elli(ax, y, z, 0, -84, 179, 18.5, 9.2, 5.6), 3);
+      d = smax(d, -elli(ax, y, z, 0, -100, 174.6 + ax * ax * 0.0022, 25, 15, 1.35), 2.4);
+      d = smax(d, -elli(ax, y, z, 0, -99, 190.5, 20, 13, 5), 7);
+    }
+    // kulak: dışa açılan kepçe
+    if (ax > 55 && z > 80 && z < 172) {
+      const u = (y - 21) * 0.94 + (z - 124) * 0.2, w = (z - 124) * 0.97 - (y - 21) * 0.2;
+      const o = ax - 79.5 - u * 0.42;
+      let ear = elli(o, u, w, 0, 0, 0, 5.2, 17.5, 30);
+      ear = smax(ear, -elli(o, u, w, 5.4, -1.5, 1, 5.6, 11.5, 19), 3);
+      ear = smin(ear, elli(o, u, w, 0.6, -7, 7, 4, 4.4, 8), 3);
+      ear = smin(ear, elli(o, u, w, -0.5, -7, 28, 4, 7, 7), 4);
+      d = smin(d, ear, 4);
+    }
+    return d;
+  };
+}

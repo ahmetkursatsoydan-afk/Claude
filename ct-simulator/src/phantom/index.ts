@@ -28,6 +28,7 @@ function moving(list: Structure[], k: number): Structure[] {
 function shifted(sh: Shape2D, dy: number): Shape2D {
   if (sh.k === 1) return { ...sh, y0: sh.y0 + dy, y1: sh.y1 + dy };
   if (sh.k === 2) return { ...sh, cy: sh.cy + dy };
+  if (sh.k === 3) return { ...sh, y0: sh.y0 + dy };
   return sh.by0 === undefined ? { ...sh, cy: sh.cy + dy } : { ...sh, cy: sh.cy + dy, by0: sh.by0 + dy, by1: sh.by1! + dy };
 }
 

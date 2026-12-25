@@ -81,7 +81,7 @@ export function labelSlice(model: PhantomModel, r: LabelRequest): LabelMap {
             ids[q] = pickName ? idOf(pickName(x, y) ?? pp.label ?? s.name) : id;
           } else {
             w[q] = pp.ch[0];
-            ids[q] = id;
+            ids[q] = pickName ? idOf(pickName(x, y) ?? pp.label ?? s.name) : id;
           }
         }
       }

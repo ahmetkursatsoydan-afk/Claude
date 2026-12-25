@@ -5,7 +5,7 @@
  * boyunca kısmi hacim etkisi modellenir.
  */
 import { fbm3, valueNoise3 } from '../sim/noise3';
-import { TABLE_TOP_Y, type BlobShape, type EllShape, type Paint, type SegShape, type Structure, type Texture } from './types';
+import { TABLE_TOP_Y, type BlobShape, type EllShape, type FieldShape, type Paint, type SegShape, type Structure, type Texture } from './types';
 
 export interface Grid {
   n: number;
@@ -309,6 +309,39 @@ function covBlob(sh: BlobShape, cov: Float32Array, i0: number, i1: number, j0: n
   }
 }
 
+let rowBuf = new Float32Array(512);
+
+/** Örneklenmiş uzaklık alanı: satır satır çift doğrusal ara değer */
+function covField(sh: FieldShape, cov: Float32Array, i0: number, i1: number, j0: number, j1: number, g: Grid): void {
+  const dx = g.dx, inv = 1 / dx, ih = 1 / sh.h, half = 0.5 - sh.off * inv;
+  const { nx, ny, d, a0, a1 } = sh;
+  if (rowBuf.length < nx) rowBuf = new Float32Array(nx);
+  const row = rowBuf;
+  const bw = i1 - i0 + 1;
+  const du = dx * ih, u0 = (g.x0 + i0 * dx - sh.x0) * ih;
+  for (let j = j0; j <= j1; j++) {
+    const k0 = (j - j0) * bw;
+    const v = (g.y0 + j * dx - sh.y0) * ih;
+    const b = Math.floor(v);
+    if (b < 0 || b >= ny - 1) {
+      cov.fill(0, k0, k0 + bw);
+      continue;
+    }
+    const fv = v - b, o = b * nx, p = o + nx;
+    for (let a = a0; a <= a1; a++) row[a] = d[o + a] + (d[p + a] - d[o + a]) * fv;
+    let u = u0;
+    for (let i = 0; i < bw; i++, u += du) {
+      if (u < a0 || u >= a1) {
+        cov[k0 + i] = 0;
+        continue;
+      }
+      const a = u | 0, l = row[a];
+      const q = half - (l + (row[a + 1] - l) * (u - a)) * inv;
+      cov[k0 + i] = q <= 0 ? 0 : q >= 1 ? 1 : q;
+    }
+  }
+}
+
 const covOut = { cov: covBuf, i0: 0, i1: 0, j0: 0, j1: 0 };
 
 /** Boyanın sınır kutusu ve kaplama haritası (paylaşılan tampon; bir sonraki çağrıya kadar geçerli). */
@@ -329,6 +362,9 @@ export function paintCoverage(P: Paint, g: Grid): typeof covOut | null {
   } else if (sh.k === 1) {
     xmin = Math.min(sh.x0, sh.x1) - sh.r; xmax = Math.max(sh.x0, sh.x1) + sh.r;
     ymin = Math.min(sh.y0, sh.y1) - sh.r; ymax = Math.max(sh.y0, sh.y1) + sh.r;
+  } else if (sh.k === 3) {
+    xmin = sh.x0 + sh.a0 * sh.h; xmax = sh.x0 + sh.a1 * sh.h;
+    ymin = sh.y0 + sh.b0 * sh.h; ymax = sh.y0 + sh.b1 * sh.h;
   } else {
     xmin = sh.cx - sh.rmax; xmax = sh.cx + sh.rmax; ymin = sh.cy - sh.rmax; ymax = sh.cy + sh.rmax;
   }
@@ -344,7 +380,8 @@ export function paintCoverage(P: Paint, g: Grid): typeof covOut | null {
   const cov = ensureCov((i1 - i0 + 1) * (j1 - j0 + 1));
   if (sh.k === 0) covEll(sh, cov, i0, i1, j0, j1, g);
   else if (sh.k === 1) covSeg(sh, cov, i0, i1, j0, j1, g);
-  else covBlob(sh, cov, i0, i1, j0, j1, g);
+  else if (sh.k === 2) covBlob(sh, cov, i0, i1, j0, j1, g);
+  else covField(sh, cov, i0, i1, j0, j1, g);
   covOut.cov = cov;
   covOut.i0 = i0; covOut.i1 = i1; covOut.j0 = j0; covOut.j1 = j1;
   return covOut;

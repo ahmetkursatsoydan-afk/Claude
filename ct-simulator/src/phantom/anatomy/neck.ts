@@ -14,8 +14,9 @@ export function neck(): Structure[] {
     out.push(ellipsoid('posterior servikal yağ', { c: [s * 44, 30, 262], r: [11, 13, 30] }, pFat));
     // SCM (yağ kılıfı ile)
     const scm = smoothPath([[s * 56, 44, 150, 9], [s * 50, 20, 200, 10], [s * 44, -6, 250, 10.5], [s * 32, -20, 290, 8.5], [s * 20, -34, 312, 6]]);
-    out.push(tube('SCM yağ kılıfı', scm.map((p) => [p[0], p[1], p[2], p[3] + 2.2] as [number, number, number, number]), pFat));
-    out.push(tube('sternokleidomastoid', scm, pMus));
+    // 205 mm'nin üstünü baş modeli çizer
+    out.push({ ...tube('SCM yağ kılıfı', scm.map((p) => [p[0], p[1], p[2], p[3] + 2.2] as [number, number, number, number]), pFat), zMin: 205.01 });
+    out.push({ ...tube('sternokleidomastoid', scm, pMus), zMin: 205.01 });
     // karotis kılıfı yağı
     out.push(tube('karotis kılıfı', smoothPath([[s * 27, 4, 312, 13], [s * 28, 6, 270, 13], [s * 29, 8, 230, 12]]), pFat));
     // kayış kasları

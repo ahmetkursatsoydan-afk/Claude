@@ -1,463 +1,360 @@
 /**
- * Baş: saçlı deri, kafatası (dış tabula / diploe / iç tabula), kafa tabanı (doldur–oy yaklaşımı),
- * beyin (gri/beyaz cevher, sulkuslar, ventriküller, bazal ganglionlar, talamus, kalsifikasyonlar,
- * beyin sapı, serebellum, sisternalar, Willis poligonu, dural sinüsler), orbitalar, paranazal
- * sinüsler, yüz kemikleri, mandibula, dişler, dil, tükürük bezleri.
+ * Baş: saçlı deri, şakak ve ense kasları, kafatası (dış tabula / diploe / iç tabula), kafa tabanı,
+ * orbitalar, paranazal sinüsler, kulak, yüz kemikleri, çene, dişler. Yüzeyler `skull.ts`
+ * alanlarından gelir; beyin `brain.ts` içindedir.
  */
-import { axisEllipsoid, ell, ellipsoid, ellipsoidSection, props, seg, smoothPath, structure, sweep, sweepSampler, tissueCh, tube, type SweepKey, type TubePt } from '../primitives';
 import { valueNoise3 } from '../../sim/noise3';
-import type { EllShape } from '../types';
-import type { HalfPlane, Paint, PhantomConfig, Structure } from '../types';
-import { HABITUS_FAT, interpTable } from './common';
+import { ell, ellipsoid, axisEllipsoid, props, seg, smoothPath, structure, tissueCh, tube, type TubePt } from '../primitives';
+import { cone, elli, fieldShape, packMuscles, smax, smin, type MuscleSeed } from '../sdf';
+import type { Ch4, Paint, PaintProps, PhantomConfig, Shape2D, Structure } from '../types';
+import { brain } from './brain';
+import { HABITUS_FAT } from './common';
+import { HG, ethmoid, frontalSinus, headSlice, mastoidCells, maxSinus, nasal, orbit, sphenoidSinus } from './skull';
 
-export const SKULL_C: [number, number, number] = [0, 18, 103];
-export const SKULL_R: [number, number, number] = [71, 94, 98];
-/** saçlı deri kalınlığı (mm) */
-const SCALP = 6;
+const muscle = (label: string) => props('muscle', { comp: 'muscle', label, tex: { kind: 'marble', amp: 0.04, scale: 3.2, seed: 91 } });
+const put = (o: Paint[], shape: Shape2D | null, p: PaintProps, extra?: Partial<Paint>) => {
+  if (shape) o.push({ shape, p, ...extra });
+};
 
-/** Kafa dış hattı (saçlı deri) – orta habitus. [z, cx, cy, rx, ry] */
-export const HEAD_KEYS: SweepKey[] = [
-  [-3, 0, 22, 6, 7],
-  [1, 0, 22, 32, 40],
-  [7, 0, 21, 48, 62],
-  [17, 0, 21, 61, 79],
-  [32, 0, 20, 70, 90],
-  [50, 0, 19, 76, 98],
-  [70, 0, 18, 79, 101],
-  [90, 0, 17, 80, 102],
-  [108, 0, 15, 79, 102],
-  [122, 0, 12, 77, 101],
-  [138, 0, 10, 74, 98],
-  [152, 0, 8, 69, 93],
-  [168, 0, 6, 64, 87],
-  [185, 0, 2, 59, 79],
-  [200, 0, -4, 56, 71],
-  [215, 0, -10, 52, 61],
-  [228, 0, -16, 44, 50],
-  [236, 0, -22, 22, 26],
+/* ------------------------------------------------------------------------ */
+/* Yumuşak dokular                                                           */
+/* ------------------------------------------------------------------------ */
+
+const NAPE: MuscleSeed[] = [
+  ['trapezius', (x, y, z) => cone(Math.abs(x), y, z, 9, 104, 128, 16, 86, 230, 2, 3)],
+  ['semispinalis kapitis', (x, y, z) => cone(Math.abs(x), y, z, 15, 92, 136, 14, 62, 230, 7, 8)],
+  ['splenius kapitis', (x, y, z) => cone(Math.abs(x), y, z, 48, 72, 150, 24, 68, 230, 4, 5)],
+  ['rektus kapitis', (x, y, z) => cone(Math.abs(x), y, z, 12, 76, 158, 7, 52, 190, 5, 4)],
+  ['oblikus kapitis', (x, y, z) => cone(Math.abs(x), y, z, 34, 62, 162, 12, 54, 190, 6, 5)],
+  ['levator skapula', (x, y, z) => cone(Math.abs(x), y, z, 36, 44, 178, 40, 42, 240, 5, 7)],
+  ['longus kapitis', (x, y, z) => cone(Math.abs(x), y, z, 10, 17, 160, 12, 22, 240, 5, 4)],
+  ['skalen kaslar', (x, y, z) => cone(Math.abs(x), y, z, 24, 32, 196, 28, 30, 240, 4, 6)],
+];
+const JAW: MuscleSeed[] = [
+  ['masseter', (x, y, z) => elli(Math.abs(x), y, z, 57, -26, 162, 6.5, 17, 27)],
+  ['lateral pterigoid', (x, y, z) => cone(Math.abs(x), y, z, 24, -18, 144, 45, 6, 141, 8, 5)],
+  ['medial pterigoid', (x, y, z) => cone(Math.abs(x), y, z, 22, -12, 154, 41, -2, 186, 7, 6)],
 ];
 
-const yClipTab = [
-  [100, -400],
-  [104, -90],
-  [108, -64],
-  [115, -48],
-  [125, -32],
-  [140, -16],
-  [150, 4],
-  [160, 24],
-  [172, 46],
-  [180, 70],
-];
-function vaultClip(z: number): HalfPlane[] | undefined {
-  if (z <= 100) return undefined;
-  const yc = interpTable(yClipTab, z, 1);
-  return [{ nx: 0, ny: -1, d: -yc }]; // y ≥ yc
-}
-
-export function headSoft(cfg: PhantomConfig): Structure[] {
+function headSoft(cfg: PhantomConfig): Structure[] {
   const k = HABITUS_FAT[cfg.habitus];
-  const fs = 1 + (k - 1) * 0.04;
+  const grow = (k - 1) * 3.4;
+  const pSkin = props('skin', { comp: 'skin' });
+  const pFat = props('fat', { label: 'deri altı yağ', tex: { kind: 'septa', amp: 0.05, scale: 6, seed: 93 } });
+  const pGalea = props('softTissue', { label: 'kafa derisi bağ dokusu' });
+  const pTemp = muscle('şakak kası (temporalis)');
+  const pNape = muscle('ense kasları'), pJaw = muscle('çiğneme kasları');
+  const pParotid = props('breast', { comp: 'gland', label: 'parotis', tex: { kind: 'noise', amp: 0.02, scale: 2.4, seed: 95 } });
+  const pMimic = props('muscle', { comp: 'muscle', label: 'yüz kasları' });
+  const env = new Float32Array(HG.nx * HG.ny);
   return [
-    sweep('baş derisi', HEAD_KEYS, props('skin', { comp: 'skin' }), {
-      scaleX: fs,
-      scaleY: fs,
-      layers: [
-        [props('fat'), 1.8],
-        [props('softTissue', { comp: 'muscle' }), 3.2 * Math.min(1.6, k)],
-      ],
-    }),
-    ellipsoid('burun', { c: [0, -98, 142], r: [12, 16, 26] }, props('skin', { comp: 'skin' })),
-    ellipsoid('burun kıkırdağı', { c: [0, -100, 150], r: [9, 11, 16] }, props('cartilage')),
-    ...[-1, 1].map((s) => ellipsoid('kulak kepçesi', { c: [s * 80, 26, 132], r: [5, 16, 28], rot: [0, 0, s * -12] }, props('skin', { comp: 'skin' }))),
-    ...[-1, 1].map((s) => ellipsoid('kulak kıkırdağı', { c: [s * 80, 26, 132], r: [2, 13, 24], rot: [0, 0, s * -12] }, props('cartilage'))),
-    ...[-1, 1].map((s) => ellipsoid('masseter', { c: [s * 52, -18, 186], r: [9, 18, 24] }, props('muscle', { comp: 'muscle' }))),
-    ...[-1, 1].map((s) => ellipsoid('temporal kas', { c: [s * 70, -10, 95], r: [5, 30, 30] }, props('muscle', { comp: 'muscle' }))),
-  ];
-}
-
-const headSampler = sweepSampler(HEAD_KEYS);
-/** Kafa dış hattından içe doğru `inset` mm kesit (kafatası/beyin boşluğu ile tutarlı). */
-export function headSection(z: number, inset: number, apExtra = 0): EllShape | null {
-  // Kafatası tabanı bölgesinde dış hat yüz/boyun içerdiği için z>100'de hattı dondur.
-  const zz = Math.min(z, 112);
-  const r = headSampler.at(zz);
-  if (!r) return null;
-  let rx = r[2] - inset + apExtra * 0.35, ry = r[3] - inset - apExtra;
-  let cy = r[1];
-  if (z > 112) {
-    // taban: elipsoidal daralma (verteks–taban yüksekliği ~ 98 mm ellipsoid gibi)
-    const t = (z - 112) / (SKULL_C[2] + SKULL_R[2] - 4 - 112);
-    if (t >= 1) return null;
-    const f = Math.sqrt(Math.max(0, 1 - t * t));
-    rx *= f;
-    ry *= f;
-    cy += (1 - f) * 10;
-  }
-  if (rx < 0.5 || ry < 0.5) return null;
-  return ell(r[0], cy, rx, ry);
-}
-
-export function skull(cfg: PhantomConfig): Structure[] {
-  const out: Structure[] = [];
-  const pCort = props('corticalBone');
-  const pDip = props('diploe', { tex: { kind: 'trab', amp: 0.5, scale: 1.4, seed: 101 } });
-  const pBase = props('diploe', { tex: { kind: 'trab', amp: 0.35, scale: 1.6, seed: 102 } });
-  out.push(
-    structure('kafatası', 0, 182, (z, o) => {
-      const clip = vaultClip(z);
-      const a = headSection(z, SCALP), b = headSection(z, SCALP + 1.8, 0.2), c = headSection(z, SCALP + 4.4, 1.5), d = headSection(z, SCALP + 5.8, 1.6);
-      if (a) o.push({ shape: a, p: pCort, clip });
-      if (b) o.push({ shape: b, p: pDip, clip });
-      if (c) o.push({ shape: c, p: pCort, clip });
-      // kafa tabanı dolgusu (sonra oyulur)
-      if (d && z > 103) o.push({ shape: d, p: pBase, clip });
-    }),
-  );
-  void cfg;
-  return out;
-}
-
-/* ------------------------------------------------------------------------ */
-/* Korteks kıvrımları                                                         */
-/* ------------------------------------------------------------------------ */
-
-const CSF = tissueCh('csf'), GRAY = tissueCh('grayMatter'), WHITE = tissueCh('whiteMatter');
-/** korteks (gri cevher) kalınlığı, mm */
-const CORTEX = 2.9;
-
-/** Sulkus alanı: sıfır düzey kümesi sulkus tabakalarını verir (yüzey üzerinde ~14 mm aralıklı). */
-function sulcalField(x: number, y: number, z: number): number {
-  return 0.72 * valueNoise3(x / 12.5 + 60, y / 12.5 + 60, z / 12.5 + 60, 17) + 0.28 * valueNoise3(x / 5.6 + 60, y / 5.6 + 60, z / 5.6 + 60, 23) - 0.5;
-}
-
-/**
- * Yüzey altı derinliği `d` ve yüzeydeki izdüşümü p=(px,py,pz) olan nokta için doku seçer:
- * sulkuslar yüzeye dik BOS yarıkları, çevreleri korteks, derini beyaz cevherdir.
- * @returns 0 BOS, 1 gri, 2 beyaz
- */
-function cortexAt(d: number, px: number, py: number, pz: number, shrink: number, deep = 1, curl = 1): 0 | 1 | 2 {
-  if (d > 25) return 2;
-  // derine indikçe hafif kıvrılan sulkus tabakaları
-  const bend = d * 0.6 * curl;
-  const qx = px + bend * (valueNoise3(px / 13 + 30, py / 13 + 30, pz / 13 + 30, 31) - 0.5) * 2;
-  const qy = py + bend * (valueNoise3(px / 13 + 30, py / 13 + 30, pz / 13 + 30, 37) - 0.5) * 2;
-  const depth = deep * (5 + 17 * valueNoise3(px / 21 + 30, py / 21 + 30, pz / 21 + 30, 41));
-  const wide = 0.55 + 0.8 * valueNoise3(px / 27 + 30, py / 27 + 30, pz / 27 + 30, 43);
-  const f = sulcalField(qx, qy, pz);
-  if (d < CORTEX && Math.abs(f) > 0.12) return 1;
-  const e = 1.4;
-  const gx = (sulcalField(qx + e, qy, pz) - f) / e, gy = (sulcalField(qx, qy + e, pz) - f) / e, gz = (sulcalField(qx, qy, pz + e) - f) / e;
-  const lat = (Math.abs(f) / Math.max(0.012, Math.hypot(gx, gy, gz))) * shrink;
-  const open = d < depth ? wide * (0.3 + 0.75 * Math.sqrt(1 - d / depth)) : 0;
-  const below = Math.max(0, d - depth);
-  if (below === 0 && lat < open) return 0;
-  if (d < CORTEX) return 1;
-  const dist = Math.hypot(Math.max(0, lat - open), below);
-  return dist < CORTEX ? 1 : 2;
-}
-const PICK_CH = [CSF, GRAY, WHITE];
-const PICK_NAME = ['sulkus (beyin omurilik sıvısı)', 'gri cevher (beyin kabuğu)', 'beyaz cevher'];
-
-/** Bu düzeyin altında beyin, kafa tabanı çukurlarına oturan loblarla temsil edilir. */
-const LOBE_Z0 = 103;
-
-/** Elipsoid biçimli bir beyin lobu için kortikal boyama. */
-function cortexLobe(name: string, c: [number, number, number], r: [number, number, number], rz: number): Structure {
-  const sec = ellipsoidSection({ c, r, rot: [0, 0, rz] });
-  const pB = props('grayMatter', { comp: 'brain' });
-  const rm = (r[0] + r[1] + r[2]) / 3;
-  const cr = Math.cos((rz * Math.PI) / 180), sr = Math.sin((rz * Math.PI) / 180);
-  return structure(name, Math.max(LOBE_Z0, sec.zMin), sec.zMax, (z, o) => {
-    const a = sec.at(z);
-    if (!a) return;
-    const w = (z - c[2]) / r[2];
-    const at = (x: number, y: number): 0 | 1 | 2 => {
-      const dx = x - c[0], dy = y - c[1];
-      const u = (dx * cr + dy * sr) / r[0], v = (-dx * sr + dy * cr) / r[1];
-      const rho = Math.sqrt(u * u + v * v + w * w);
-      if (rho < 0.05) return 2;
-      const k = 1 / rho;
-      return cortexAt((1 - rho) * rm, c[0] + dx * k, c[1] + dy * k, c[2] + (z - c[2]) * k, Math.min(1, rho));
-    };
-    o.push({ shape: a, p: pB, pick: (x, y) => PICK_CH[at(x, y)], pickName: (x, y) => PICK_NAME[at(x, y)] });
-  });
-}
-
-/** Beyin ve kafa içi yapılar. */
-export function brain(cfg: PhantomConfig): Structure[] {
-  const out: Structure[] = [];
-  const C = SKULL_C, R = SKULL_R;
-  const cav = { at: (z: number) => headSection(z, SCALP + 5.8, 1.6) };
-  const br = { at: (z: number) => headSection(z, SCALP + 7.4, 1.6) };
-  const pCsf = props('csf', { label: 'beyin omurilik sıvısı' });
-  const pVent = props('csf');
-  const pGray = props('grayMatter', { comp: 'brain' });
-  const pWhite = props('whiteMatter', { comp: 'brain', label: 'beyaz cevher' });
-  const pBG = props('basalGanglia', { comp: 'brain', opacity: 0.8 });
-  const pDura = props('dura', { label: 'falks (beyin zarı)' });
-  void cfg;
-  // Verteks yüzeyinin yüksekliği: en geniş kesite göre normalize yarıçap → yüzeyin z'si
-  const ref = br.at(94)!;
-  const zTop = new Float32Array(102);
-  for (let i = 0; i <= 101; i++) {
-    let z = 94;
-    for (let q = 94; q >= 3; q -= 0.5) {
-      const e = br.at(q);
-      if (!e || e.rx / ref.rx < i / 100) break;
-      z = q;
-    }
-    zTop[i] = z;
-  }
-  // serebral hemisferler (tentoryum üstü), z ≤ 106
-  out.push(
-    structure('beyin', 0, 103.5, (z, o) => {
-      const a = cav.at(z), b = br.at(z);
-      if (a) o.push({ shape: a, p: pCsf });
-      if (!b) return;
-      // interhemisferik fissürün açık olduğu y aralıkları (korpus kallozum düzeyinde kapalı)
-      const cc = z < 48 ? 1 : Math.max(0, 1 - (z - 48) / 8);
-      const yF = b.cy - b.ry * (0.34 - 0.34 * cc) , yB = b.cy + b.ry * (0.42 - 0.42 * cc);
-      const at = (x: number, y: number): 0 | 1 | 2 => {
-        const dx = x - b.cx, dy = y - b.cy;
-        const u = dx / b.rx, v = dy / b.ry;
-        const rho = Math.sqrt(u * u + v * v);
-        const r2 = Math.hypot(dx, dy);
-        const lat = rho > 1e-3 ? r2 * (1 / rho - 1) : b.rx;
-        const qn = Math.hypot(dx / ref.rx, dy / ref.ry);
-        const vert = Math.max(0.01, z - zTop[Math.min(101, Math.round(qn * 100))]);
-        const d = (Math.max(0, lat) * vert) / Math.hypot(Math.max(0.01, lat), vert);
-        // merkezden yüzeye izdüşüm (72 mm referans küre)
-        const px = dx, py = dy * 0.78, pz = (z - 92) * 0.95;
-        const pr = Math.max(6, Math.hypot(px, py, pz));
-        const k = 74 / pr;
-        let t = cortexAt(d, px * k, py * k, pz * k, Math.min(1.1, pr / 74));
-        // iç yüz (medial) korteksi ve singulat/parieto-oksipital sulkuslar
-        const ax = Math.abs(x);
-        if (ax < 16 && t !== 0) {
-          const gap = Math.max(0, Math.min(Math.max(0, y - yF), Math.max(0, yB - y)));
-          const dm = Math.hypot(Math.max(0, ax - 1.2), gap);
-          if (dm < 16) {
-            const m = cortexAt(dm, (x < 0 ? -140 : 140) + y * 0.4, y, z * 1.1, 1, 0.55, 1.8);
-            if (m < t) t = m;
+    structure('baş derisi', -3, 236, (z, o) => {
+      const s = headSlice(z);
+      put(o, fieldShape(HG, s.skin, -grow), pSkin);
+      put(o, fieldShape(HG, s.skin, 2.5), pFat);
+      if (z < 150) put(o, fieldShape(HG, s.solid, -1.1), pGalea);
+      if (s.temporalis) put(o, fieldShape(HG, s.temporalis), pTemp);
+      if (z > 122) {
+        // ense: oksipital kemiğin altından omuza
+        for (let b = 0, i = 0; b < HG.ny; b++) {
+          const y = HG.y0 + b * HG.h;
+          for (let a = 0; a < HG.nx; a++, i++) {
+            const x = Math.abs(HG.x0 + a * HG.h);
+            env[i] = Math.max(s.skin[i] + (z < 180 ? 7.5 : 6), 14 - y, 132 - z + (98 - y) * 0.62, x - 58 + Math.max(0, 30 - y) * 1.4);
           }
         }
-        return t;
-      };
-      o.push({ shape: b, p: pGray, pick: (x, y) => PICK_CH[at(x, y)], pickName: (x, y) => PICK_NAME[at(x, y)] });
+        const n = packMuscles(HG, z, env, NAPE, 1.7);
+        put(o, n.shape, pNape, { pickName: n.nameAt });
+      }
+      if (z > 130 && z < 206) {
+        for (let b = 0, i = 0; b < HG.ny; b++) {
+          const y = HG.y0 + b * HG.h;
+          for (let a = 0; a < HG.nx; a++, i++) {
+            const x = HG.x0 + a * HG.h;
+            let m = 1e9;
+            for (const [, f] of JAW) m = Math.min(m, f(x, y, z));
+            env[i] = Math.max(m, s.skin[i] + 6);
+          }
+        }
+        const n = packMuscles(HG, z, env, JAW, 1.6);
+        put(o, n.shape, pJaw, { pickName: n.nameAt });
+      }
+      // boyun yan kası ve kulak altı tükürük bezi deriyi izler
+      if (z > 146 && z < 206) {
+        for (let b = 0, i = 0; b < HG.ny; b++) {
+          const y = HG.y0 + b * HG.h;
+          for (let a = 0; a < HG.nx; a++, i++) env[i] = smax(cone(Math.abs(HG.x0 + a * HG.h), y, z, 58, 50, 150, 48, 16, 214, 8, 11.5), s.skin[i] + 4.2, 3);
+        }
+        put(o, fieldShape(HG, env), muscle('sternokleidomastoid'));
+      }
+      if (z > 136 && z < 186) {
+        for (let b = 0, i = 0; b < HG.ny; b++) {
+          const y = HG.y0 + b * HG.h;
+          for (let a = 0; a < HG.nx; a++, i++) env[i] = smax(elli(Math.abs(HG.x0 + a * HG.h), y, z, 58, 13, 161, 12, 16, 24), s.skin[i] + 4.6, 3);
+        }
+        put(o, fieldShape(HG, env), pParotid);
+      }
+      // mimik kasları: derinin 6 mm altında ince tabaka
+      if (z > 118 && z < 212) {
+        for (let i = 0; i < env.length; i++) {
+          const y = HG.y0 + ((i / HG.nx) | 0) * HG.h;
+          env[i] = Math.max(Math.abs(s.skin[i] + 7.2) - 0.9, y + 48, Math.abs(z - 168) - 40);
+        }
+        put(o, fieldShape(HG, env), pMimic);
+      }
     }),
-  );
-  // kafa tabanı kompartmanları: [ad, merkez, yarıçap, rot]
-  const comps: [string, [number, number, number], [number, number, number], number][] = [
-    ['frontal lob tabanı', [0, -26, 98], [54, 46, 15], 0],
-    ['temporal lob', [-44, 0, 118], [25, 40, 24], -10],
-    ['temporal lob', [44, 0, 118], [25, 40, 24], 10],
-    ['oksipital lob', [0, 66, 106], [60, 42, 24], 0],
+    ...[-1, 1].map((s) => ellipsoid('kulak kıkırdağı', { c: [s * 82, 24, 124], r: [1.4, 11, 22], rot: [0, 0, s * -20] }, props('cartilage'))),
+    ...[-1, 1].map((s) => ellipsoid('burun kıkırdağı', { c: [s * 3.4, -101, 141], r: [2, 7, 9] }, props('cartilage'))),
   ];
-  for (const [name, c, r, rz] of comps) {
-    const rim = ellipsoid('beyin omurilik sıvısı', { c, r: [r[0] + 1.6, r[1] + 1.6, r[2] + 1.6], rot: [0, 0, rz] }, pCsf);
-    rim.zMin = Math.max(LOBE_Z0, rim.zMin);
-    out.push(rim);
-    out.push(cortexLobe(name, c, r, rz));
-  }
-  out.push(ellipsoid('beyin omurilik sıvısı', { c: [0, 52, 140], r: [61.6, 47.6, 30.6] }, pCsf));
-  out.push(ellipsoid('beyincik (serebellum)', { c: [0, 52, 140], r: [60, 46, 29] }, pGray));
-  // derin gri cevher
-  for (const s of [-1, 1]) {
-    out.push(ellipsoid('insula', { c: [s * 41, 2, 88], r: [4.4, 23, 15], rot: [0, 0, s * 5] }, pGray));
-    out.push(ellipsoid('silvian fissür', { c: [s * 47, 0, 91], r: [2.4, 23, 16], rot: [0, 0, s * 6] }, pCsf));
-    // silvian fissürün beyin yüzeyine açılan kısmı
-    out.push(tube('silvian fissür', smoothPath([[s * 47, -14, 92, 1.9], [s * 56, -20, 94, 1.7], [s * 66, -22, 96, 1.6]]), pCsf));
-    out.push(ellipsoid('kaudat nükleus', { c: [s * 14.5, -13, 78], r: [6, 11, 12], rot: [0, 0, s * -14] }, pBG));
-    out.push(tube('kaudat nükleus', smoothPath([[s * 15, -6, 68, 4.5], [s * 17, 8, 62, 3.8], [s * 21, 24, 64, 3]]), pBG));
-    out.push(ellipsoid('putamen', { c: [s * 28, 2, 84], r: [5, 16.5, 12], rot: [0, 0, s * 12] }, pBG));
-    out.push(ellipsoid('globus pallidus', { c: [s * 21, 5, 86], r: [4.2, 9, 8], rot: [0, 0, s * 26] }, props('basalGanglia', { comp: 'brain', opacity: 0.7 })));
-    out.push(ellipsoid('talamus', { c: [s * 11, 21, 83], r: [9, 14, 11], rot: [0, 0, s * -24] }, pBG));
-  }
-  // ventriküller: gövde + birbirine bağlanan boynuzlar
-  for (const s of [-1, 1]) {
-    out.push(ellipsoid('lateral ventrikül', { c: [s * 10, 4, 61], r: [5, 26, 7.5], rot: [0, 0, s * -7] }, pVent));
-    out.push(ellipsoid('lateral ventrikül (ön boynuz)', { c: [s * 10.5, -21, 73], r: [4.6, 14, 11], rot: [0, 0, s * 22] }, pVent));
-    out.push(tube('lateral ventrikül', smoothPath([[s * 8, -8, 63, 4.6], [s * 10, 14, 60, 5], [s * 16, 32, 64, 5.6], [s * 23, 44, 72, 6.6], [s * 26, 50, 80, 6.4], [s * 24, 64, 85, 4], [s * 21, 76, 87, 2]], 3), pVent));
-    out.push(tube('lateral ventrikül (temporal boynuz)', smoothPath([[s * 26, 48, 80, 5], [s * 33, 32, 94, 3.4], [s * 35, 12, 104, 2.8], [s * 32, -6, 108, 2]], 3), pVent));
-    out.push(ellipsoid('koroid pleksus', { c: [s * 23.5, 47, 76], r: [2.6, 3.4, 3] }, props('choroidCalc', { comp: 'choroid' })));
-  }
-  out.push(ellipsoid('3. ventrikül', { c: [0, 14, 86], r: [2.4, 15, 11] }, pVent));
-  out.push(ellipsoid('pineal kalsifikasyon', { c: [0, 38, 84], r: [2.4, 2.6, 2.4] }, props('pinealCalc')));
-  // interhemisferik fissür ve falks
-  out.push(
-    structure('falks (beyin zarı)', 3, 100, (z, o) => {
-      const b = br.at(z);
-      if (!b) return;
-      const cc = z < 48 ? 1 : Math.max(0, 1 - (z - 48) / 8);
-      const y0 = b.cy - b.ry, y1 = b.cy + b.ry;
-      const yF = b.cy - b.ry * (0.34 - 0.34 * cc), yB = b.cy + b.ry * (0.42 - 0.42 * cc);
-      const wob = (y: number) => 1.1 * Math.sin(y / 15 + z / 24);
-      const run = (a0: number, a1: number, r: number, p: typeof pCsf) => {
-        for (let y = a0; y < a1; y += 7) o.push({ shape: seg(wob(y), y, wob(y + 7), Math.min(a1, y + 7), r), p });
-      };
-      run(y0 - 1, yF, 1.15, pCsf);
-      run(yB, y1 + 1, 1.15, pCsf);
-      run(y0 - 1, yF - 7, 0.5, pDura);
-      run(yB + 5, y1 + 1, 0.5, pDura);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Kafatası                                                                  */
+/* ------------------------------------------------------------------------ */
+
+const AIR = tissueCh('air');
+/** Hücreli hava boşlukları: 3B hücresel gürültünün hücre duvarları kemik kalır (F2 − F1). */
+function cells(x: number, y: number, z: number, size: number, wall: number, seed: number): boolean {
+  const u = x / size + 50, v = y / size + 50, w = z / size + 50;
+  const iu = Math.floor(u), iv = Math.floor(v), iw = Math.floor(w);
+  let f1 = 9, f2 = 9;
+  for (let c = -1; c <= 1; c++)
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++) {
+        let h = Math.imul(iu + a, 374761393) ^ Math.imul(iv + b, 668265263) ^ Math.imul(iw + c, 2147483647) ^ Math.imul(seed, 1274126177);
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h ^= h >>> 16;
+        const dx = a + 0.15 + 0.7 * ((h & 255) / 255) - (u - iu), dy = b + 0.15 + 0.7 * (((h >>> 8) & 255) / 255) - (v - iv), dz = c + 0.15 + 0.7 * (((h >>> 16) & 255) / 255) - (w - iw);
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < f1) {
+          f2 = f1;
+          f1 = d;
+        } else if (d < f2) f2 = d;
+      }
+  return (f2 - f1) * size > wall * 2;
+}
+
+/** Düğüm koordinatından dizin */
+const node = (x: number, y: number) => Math.round((y - HG.y0) / HG.h) * HG.nx + Math.round((x - HG.x0) / HG.h);
+
+/** Izgarada sürekli bir fonksiyonu şekle çevirir (yarısı değil tamamı; asimetrik yapılar için). */
+function field(f: (x: number, y: number) => number): Shape2D | null {
+  const d = new Float32Array(HG.nx * HG.ny);
+  for (let b = 0, i = 0; b < HG.ny; b++) for (let a = 0; a < HG.nx; a++, i++) d[i] = f(HG.x0 + a * HG.h, HG.y0 + b * HG.h);
+  return fieldShape(HG, d);
+}
+
+function skull(): Structure[] {
+  const pCort = props('corticalBone');
+  const pDip = props('diploe', { tex: { kind: 'trab', amp: 0.45, scale: 1.5, seed: 101 } });
+  const pDense = props('denseBone', { label: 'petröz kemik' });
+  const pMuc = props('softTissue', { label: 'orta kulak' });
+  const pFluid = props('csf', { label: 'iç kulak' });
+  const pAir = (label: string) => props('air', { label });
+  const pCells = props('corticalBone', { label: 'mastoid hava hücreleri' });
+  const out: Structure[] = [
+    structure('kafatası', 2, 182, (z, o) => {
+      const s = headSlice(z);
+      put(o, fieldShape(HG, s.solid), pCort);
+      // iki tabula arasında süngerimsi diploe
+      put(o, fieldShape(HG, s.bone, 1.55), pDip);
+      if (z > 104 && z < 158) {
+        // petröz kemik: iç kulağı saran yoğun kapsül
+        const pet = field((x, y) => {
+          const ax = Math.abs(x);
+          return Math.max(smin(cone(ax, y, z, 52, 34, 132, 24, 18, 131, 7.5, 5), elli(ax, y, z, 44, 27, 130, 9, 8, 8), 4), s.bone[node(x, y)] + 0.4);
+        });
+        put(o, pet, pDense);
+      }
+      if (z > 122 && z < 170) {
+        const m = field((x, y) => mastoidCells(Math.abs(x), y, z));
+        if (m) o.push({ shape: m, p: pCells, pick: (x, y) => (cells(x, y, z, 5.6, 0.42, 7) ? AIR : null) });
+      }
     }),
-  );
-  // orta beyin, sisternalar, beyin sapı, serebellum
-  out.push(ellipsoid('suprasellar sisterna', { c: [0, -4, 106], r: [13, 9, 5] }, pCsf));
-  out.push(ellipsoid('ambiens sisterna', { c: [0, 22, 102], r: [19, 18, 6] }, pCsf));
-  out.push(ellipsoid('mezensefalon', { c: [0, 20, 102], r: [14, 12, 8] }, pWhite));
-  out.push(ellipsoid('interpedinküler sisterna', { c: [0, 10, 104], r: [4, 4, 5] }, pCsf));
-  out.push(ellipsoid('kuadrigeminal sisterna', { c: [0, 40, 100], r: [9, 5, 6] }, pCsf));
-  out.push(ellipsoid('beyincik (serebellum)', { c: [-25, 62, 142], r: [30, 27, 20] }, props('grayMatter', { comp: 'brain', tex: { kind: 'noise', amp: 0.008, scale: 1.6, seed: 113 } })));
-  out.push(ellipsoid('beyincik (serebellum)', { c: [25, 62, 142], r: [30, 27, 20] }, props('grayMatter', { comp: 'brain', tex: { kind: 'noise', amp: 0.008, scale: 1.6, seed: 114 } })));
-  for (const s of [-1, 1]) out.push(ellipsoid('beyincik beyaz cevheri', { c: [s * 23, 55, 139], r: [14, 8, 10], rot: [0, 0, s * 28] }, props('whiteMatter', { comp: 'brain', opacity: 0.7 })));
-  out.push(ellipsoid('prepontin sisterna', { c: [0, 10, 132], r: [13, 5, 16] }, pCsf));
-  out.push(ellipsoid('pons', { c: [0, 26, 130], r: [17, 13, 15] }, pWhite));
-  out.push(ellipsoid('medulla', { c: [0, 32, 158], r: [10, 10, 14] }, pWhite));
-  out.push(ellipsoid('4. ventrikül', { c: [0, 46, 134], r: [8, 4.5, 9] }, pVent));
-  out.push(ellipsoid('sisterna magna', { c: [0, 88, 160], r: [14, 9, 9] }, pCsf));
-  // Willis poligonu ve damarlar
-  const art = props('blood', { comp: 'artery' });
-  out.push(tube('baziler arter', smoothPath([[0, 14, 156, 1.7], [0, 10, 132, 1.8], [0, 8, 110, 1.8]]), art));
+  ];
   for (const s of [-1, 1]) {
-    out.push(tube('MCA', smoothPath([[s * 12, -4, 112, 1.6], [s * 26, -6, 106, 1.5], [s * 40, -2, 100, 1.3], [s * 50, 4, 90, 1]]), art));
-    out.push(tube('ACA', smoothPath([[s * 12, -4, 112, 1.3], [s * 3, -14, 104, 1.2], [s * 2, -36, 92, 1.1], [s * 2, -50, 70, 1]]), art));
-    out.push(tube('PCA', smoothPath([[0, 8, 110, 1.4], [s * 14, 16, 106, 1.3], [s * 24, 34, 100, 1.2], [s * 22, 60, 96, 1]]), art));
-    out.push(tube('transvers sinüs', smoothPath([[0, 100, 120, 3.6], [s * 40, 92, 124, 3.8], [s * 58, 62, 136, 4], [s * 50, 46, 150, 4]]), props('blood', { comp: 'venousSinus' })));
+    out.push(ellipsoid('orta kulak', { c: [s * 51, 27, 131], r: [2.6, 5.2, 6.5], rot: [0, 0, s * 20] }, pAir('orta kulak')));
+    out.push(ellipsoid('orta kulak kemikçikleri', { c: [s * 51, 26, 128], r: [1, 1.9, 1.9] }, props('corticalBone', { label: 'orta kulak kemikçikleri' })));
+    out.push(tube('dış kulak yolu', smoothPath([[s * 84, 21, 137, 4.4], [s * 72, 22, 136, 3.9], [s * 62, 25, 134, 3.4], [s * 53, 27, 133, 3.2]]), pAir('dış kulak yolu')));
+    // iç kulak: salyangoz, vestibül, yarım daire kanalları
+    const co: TubePt[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const a = i * 0.75, r = 3.7 - i * 0.2;
+      co.push([s * (40 + r * Math.cos(a) * 0.75), 21 + r * Math.sin(a) * 0.75 - i * 0.16, 131 + r * Math.sin(a + 1.2), 0.85]);
+    }
+    out.push(tube('iç kulak', co, pFluid));
+    out.push(ellipsoid('iç kulak', { c: [s * 43.5, 27, 129.5], r: [2, 2.9, 2.4] }, pFluid));
+    const ring = (c: [number, number, number], u: [number, number, number], v: [number, number, number], r: number) => {
+      const pts: TubePt[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const a = (i / 12) * 5.4;
+        pts.push([c[0] + r * (u[0] * Math.cos(a) + v[0] * Math.sin(a)), c[1] + r * (u[1] * Math.cos(a) + v[1] * Math.sin(a)), c[2] + r * (u[2] * Math.cos(a) + v[2] * Math.sin(a)), 0.62]);
+      }
+      out.push(tube('iç kulak', pts, pFluid));
+    };
+    ring([s * 47, 30, 128.6], [1, 0, 0], [0, 0.98, 0.17], 3.9);
+    ring([s * 45, 27, 125], [s * 0.72, -0.7, 0], [0, 0, 1], 3.8);
+    ring([s * 45, 34, 128], [s * 0.7, 0.72, 0], [0, 0, 1], 3.8);
+    out.push(tube('iç kulak yolu', [[s * 22, 21, 131, 3.4], [s * 30, 23, 130.6, 2.8], [s * 37, 24.5, 130.2, 2.3]], props('csf', { label: 'iç kulak yolu (beyin omurilik sıvısı)' })));
+    // karotis kanalı ve juguler çukur
+    out.push(tube('internal karotis arter', smoothPath([[s * 30, 14, 182, 2.6], [s * 33, 17, 152, 2.6], [s * 32, 15, 140, 2.6], [s * 22, 9, 134, 2.6], [s * 12, 3, 129, 2.5], [s * 10.5, 0, 119, 2.4], [s * 10, -8, 114, 2.3], [s * 8.5, -4, 108, 2.1], [s * 10, -5, 104, 1.9]]), props('blood', { comp: 'artery' })));
+    out.push(tube('sigmoid sinüs (venöz)', smoothPath([[s * 57, 74, 124, 3.6], [s * 53, 58, 132, 4], [s * 45, 46, 143, 4.2], [s * 35, 33, 150, 4.6], [s * 33, 26, 160, 4.4], [s * 33, 22, 182, 4.6]]), props('blood', { comp: 'venousSinus' })));
   }
-  // süperior sagittal sinüs (iç tabla boyunca orta hat)
-  const sss: TubePt[] = [];
-  for (let a = -1.0; a <= 1.9; a += 0.25) {
-    const ry = R[1] - 7.5, rz = R[2] - 7.5;
-    sss.push([0, C[1] + Math.sin(a) * ry, C[2] - Math.cos(a) * rz, 3.2]);
-  }
-  out.push(tube('süperior sagittal sinüs', smoothPath(sss, 2), props('blood', { comp: 'venousSinus' })));
-  out.push(tube('düz sinüs', smoothPath([[0, 42, 86, 2.4], [0, 70, 100, 2.6], [0, 98, 118, 3]]), props('blood', { comp: 'venousSinus' })));
+  void pMuc;
   return out;
 }
 
-/** Kafa tabanı kemikleri, orbitalar, sinüsler, yüz iskeleti, dişler. */
-export function face(cfg: PhantomConfig): Structure[] {
+/* ------------------------------------------------------------------------ */
+/* Yüz                                                                       */
+/* ------------------------------------------------------------------------ */
+
+function face(cfg: PhantomConfig): Structure[] {
   const out: Structure[] = [];
-  const pCort = props('corticalBone');
-  const pDense = props('denseBone');
-  const pDip = props('diploe', { tex: { kind: 'trab', amp: 0.4, scale: 1.4, seed: 121 } });
-  const pTrab = props('trabecularBone', { tex: { kind: 'trab', amp: 0.6, scale: 1.3, seed: 122 } });
-  const pAir = props('air');
-  const pFat = props('fat');
-  const pMuc = props('softTissue');
-  // petröz kemikler
-  for (const s of [-1, 1]) {
-    out.push(ellipsoid('petröz kemik', axisEllipsoid([s * 44, 36, 136], [s * 0.78, 0.6, 0.12], [28, 8, 9]), pDense));
-    out.push(ellipsoid('iç kulak', { c: [s * 38, 32, 134], r: [3, 3, 3] }, pMuc));
-    out.push(ellipsoid('mastoid hava hücreleri', { c: [s * 62, 50, 148], r: [9, 13, 14] }, props('diploe', { tex: { kind: 'mottle', amp: 1, scale: 2.2, seed: 123 + s, thr: -0.05 } })));
-    out.push(tube('dış kulak yolu', [[s * 82, 24, 136, 3.8], [s * 70, 26, 136, 3.5], [s * 56, 28, 135, 3]], pAir));
-    out.push(ellipsoid('orta kulak', { c: [s * 50, 28, 134], r: [4, 5, 4] }, pAir));
-    // büyük kanat
-    out.push(structure('sfenoid büyük kanat', 108, 142, (_z, o) => o.push({ shape: seg(s * 26, -30, s * 58, -14, 2.6), p: pCort })));
-  }
-  // sfenoid gövde + sinüs, klivus
-  out.push(ellipsoid('sfenoid gövdesi', { c: [0, 2, 132], r: [22, 24, 20] }, pDip));
-  out.push(ellipsoid('sfenoid sinüs', { c: [0, -8, 132], r: [15, 14, 12] }, pAir));
-  out.push(ellipsoid('sella', { c: [0, 6, 115], r: [7, 6, 5] }, props('softTissue')));
-  out.push(ellipsoid('klivus', axisEllipsoid([0, 12, 145], [0, 0.5, 0.86], [22, 10, 7]), pDip));
-  // orbitalar
-  for (const s of [-1, 1]) {
-    const oc: [number, number, number] = [s * 33, -58, 122];
-    out.push(ellipsoid('orbita duvarı', { c: oc, r: [22, 38, 21], rot: [0, 0, s * -12] }, pCort));
-    out.push(ellipsoid('orbita yağı', { c: oc, r: [20, 36, 19], rot: [0, 0, s * -12] }, pFat));
-    out.push(ellipsoid('medial rektus', { c: [s * 19, -56, 122], r: [3, 18, 4.5], rot: [0, 0, s * -5] }, props('muscle', { comp: 'muscle' })));
-    out.push(ellipsoid('lateral rektus', { c: [s * 46, -56, 122], r: [3, 18, 4.5], rot: [0, 0, s * -18] }, props('muscle', { comp: 'muscle' })));
-    out.push(tube('optik sinir', [[s * 31, -64, 122, 2.6], [s * 22, -40, 121, 2.4], [s * 12, -18, 118, 2.2]], props('whiteMatter')));
-    out.push(ellipsoid('sklera', { c: [s * 32, -74, 121], r: [12.8, 12.8, 12.8] }, props('softTissue')));
-    out.push(ellipsoid('vitreus', { c: [s * 32, -74, 121], r: [11.6, 11.6, 11.6] }, props('vitreous')));
-    out.push(ellipsoid('lens', { c: [s * 32, -84, 121], r: [4.4, 1.9, 4.4] }, props('lens')));
-    out.push(ellipsoid('göz kapağı', { c: [s * 32, -88, 121], r: [12, 2.5, 10] }, props('skin')));
-    // maksiller sinüs
-    out.push(ellipsoid('maksiller sinüs duvarı', { c: [s * 32, -48, 154], r: [20, 23, 21] }, pCort));
-    out.push(ellipsoid('maksiller sinüs', { c: [s * 32, -48, 154], r: [18, 21, 19] }, pAir));
-    // zigoma ve zigomatik ark
-    out.push(ellipsoid('zigoma', { c: [s * 52, -64, 134], r: [10, 10, 14] }, pCort));
-    out.push(ellipsoid('zigoma iç', { c: [s * 52, -64, 134], r: [8, 8, 12] }, pTrab));
-    out.push(tube('zigomatik ark', smoothPath([[s * 54, -62, 140, 4], [s * 64, -38, 142, 4], [s * 67, -12, 141, 4], [s * 60, 8, 140, 3.6]]), pCort));
-    // pterigoid kaslar, parotis, submandibuler bez
-    out.push(ellipsoid('pterigoid kas', { c: [s * 30, 2, 174], r: [9, 13, 16] }, props('muscle', { comp: 'muscle' })));
-    out.push(ellipsoid('parotis', { c: [s * 47, 22, 180], r: [12, 16, 24] }, props('breast', { comp: 'gland' })));
-    out.push(ellipsoid('submandibuler bez', { c: [s * 32, -22, 228], r: [10, 12, 10] }, props('pancreas', { comp: 'gland' })));
-  }
-  // etmoid hava hücreleri
-  out.push(ellipsoid('etmoid', { c: [0, -52, 122], r: [12, 26, 16] }, props('diploe', { tex: { kind: 'mottle', amp: 1, scale: 2.4, seed: 131, thr: -0.25 } })));
-  // frontal sinüs
-  out.push(ellipsoid('frontal kemik kalınlaşması', { c: [0, -71, 86], r: [20, 9, 13] }, pDip));
-  out.push(ellipsoid('frontal sinüs', { c: [-7.5, -71, 88], r: [6.6, 4.6, 9] }, pAir));
-  out.push(ellipsoid('frontal sinüs', { c: [8.5, -70.5, 86], r: [8, 4.4, 8] }, pAir));
-  // nazal kavite
-  out.push(ellipsoid('nazal kavite', { c: [0, -56, 150], r: [14, 38, 23] }, pAir));
-  out.push(structure('nazal septum', 126, 174, (_z, o) => o.push({ shape: seg(0, -92, 0, -22, 1.1), p: pCort })));
-  for (const s of [-1, 1]) {
-    out.push(ellipsoid('alt konka', { c: [s * 10, -52, 160], r: [4, 24, 6] }, pMuc));
-    out.push(ellipsoid('orta konka', { c: [s * 8, -50, 146], r: [3, 20, 5] }, pMuc));
-  }
-  // nazofarinks
-  out.push(tube('farinks', smoothPath([[0, 2, 142, 8], [0, 8, 160, 9], [0, 10, 180, 8.5], [0, 6, 205, 8], [0, -2, 228, 8.5], [0, -10, 244, 7]]), pAir));
-  // sert damak
-  out.push(ellipsoid('sert damak', { c: [0, -48, 178], r: [24, 30, 2.6] }, pCort));
-  // mandibula
-  for (const s of [-1, 1]) {
-    out.push(tube('mandibula ramus', smoothPath([[s * 52, 14, 142, 5.5], [s * 51, 9, 168, 5], [s * 48, 2, 196, 6], [s * 45, -10, 212, 6.5]]), pCort, { lumen: [pTrab, 2] }));
-    out.push(tube('koronoid', [[s * 47, -6, 150, 3], [s * 49, 0, 176, 3.4]], pCort));
-    out.push(ellipsoid('kondil', { c: [s * 52, 16, 138], r: [9, 5, 6] }, pCort));
-  }
+  const pCort = props('corticalBone', { label: 'yüz kemiği (maksilla, zigoma)' });
+  const pTrab = props('trabecularBone', { label: 'yüz kemiği (maksilla, zigoma)', tex: { kind: 'trab', amp: 0.6, scale: 1.3, seed: 122 } });
+  const pFat = props('fat', { label: 'orbita yağı' });
+  const pMuc = props('softTissue', { label: 'burun mukozası', comp: 'gland', compScale: 0.6 });
+  const pMus = props('muscle', { comp: 'muscle' });
+  const air = (label: string) => props('air', { label });
   out.push(
-    tube('mandibula gövdesi', smoothPath([
-      [-45, -10, 212, 6.5],
-      [-38, -36, 218, 7],
-      [-24, -60, 222, 7.5],
-      [0, -74, 226, 8],
-      [24, -60, 222, 7.5],
-      [38, -36, 218, 7],
-      [45, -10, 212, 6.5],
-    ], 3), pCort, { lumen: [pTrab, 2.2] }),
+    structure('yüz kemiği', 86, 178, (z, o) => {
+      const s = headSlice(z);
+      if (!s.face) return;
+      put(o, fieldShape(HG, s.face), pCort);
+      put(o, field((x, y) => { const i = node(x, y), ax = Math.abs(x); return Math.max(s.face![i], 1.4 - orbit(ax, y, z), 1.4 - maxSinus(ax, y, z), 1.4 - nasal(ax, y, z)) + 1.5; }), pTrab);
+      const ext = (f: (ax: number, y: number, z: number) => number) => field((x, y) => f(Math.abs(x), y, z));
+      if (z > 90 && z < 134) put(o, field((x, y) => { const i = node(x, y); return smax(smax(orbit(Math.abs(x), y, z), s.skin[i] + 3.4, 2), 1.8 - s.cav[i], 1); }), pFat);
+      if (z > 104 && z < 126) {
+        const e = ext(ethmoid);
+        if (e) {
+          o.push({ shape: e, p: air('etmoid hava hücreleri') });
+          o.push({ shape: e, p: props('corticalBone', { label: 'etmoid hava hücreleri', opacity: 0.75 }), pick: (x, y) => (cells(x, y * 0.75, z, 8.5, 0.42, 17) ? null : tissueCh('corticalBone')) });
+          o.push({ shape: seg(0, -74, 0.8, -28, 0.7), p: pCort });
+        }
+      }
+      if (z > 113 && z < 137) {
+        put(o, field((x, y) => sphenoidSinus(x, y, z)), air('sfenoid sinüs'));
+      }
+      if (z > 78 && z < 107) put(o, field((x, y) => frontalSinus(x, y, z)), air('frontal sinüs'));
+      if (z > 130 && z < 162) put(o, ext(maxSinus), air('maksiller sinüs'));
+      if (z > 110 && z < 161) {
+        put(o, ext(nasal), pMuc);
+        put(o, field((x, y) => nasal(Math.abs(x), y, z) + 1.5), air('nazal kavite'));
+        // konkalar ve septum
+        const w = 5 + 8.5 * Math.min(1, Math.max(0, (z - 110) / 32));
+        for (const q of [-1, 1]) {
+          if (z > 142 && z < 158) {
+            const r = Math.sqrt(1 - ((z - 150) / 8) ** 2);
+            o.push({ shape: ell(q * (w - 5.4), -56, 3.7 * r, 23 * r, q * 0.05), p: pMuc });
+            o.push({ shape: seg(q * (w - 5.8), -74 + (1 - r) * 20, q * (w - 5), -40 - (1 - r) * 16, 0.5), p: pCort });
+          }
+          if (z > 126 && z < 143) {
+            const r = Math.sqrt(1 - ((z - 134.5) / 8.5) ** 2);
+            o.push({ shape: ell(q * (w - 6.4), -50, 2.5 * r, 17 * r, q * 0.08), p: pMuc });
+            o.push({ shape: seg(q * (w - 6.7), -62 + (1 - r) * 12, q * (w - 5.8), -38 - (1 - r) * 10, 0.45), p: pCort });
+          }
+        }
+        for (let y = -88; y < -20; y += 8) {
+          const dv = (v: number) => 1.6 * Math.sin((v + 88) / 22) * Math.sin((z - 108) / 20);
+          o.push({ shape: seg(dv(y), y, dv(y + 8), y + 8, 1.5), p: pMuc });
+          if (y > -68) o.push({ shape: seg(dv(y), y, dv(y + 8), y + 8, 0.6), p: pCort });
+        }
+      }
+    }),
   );
-  // dil, ağız boşluğu
-  out.push(ellipsoid('dil', { c: [0, -34, 200], r: [26, 32, 17] }, props('muscle', { comp: 'muscle' })));
-  out.push(ellipsoid('ağız boşluğu', { c: [0, -54, 197], r: [18, 12, 2.2] }, pAir));
-  // dişler
+  // göz küresi, kaslar, optik sinir
+  for (const s of [-1, 1]) {
+    out.push(ellipsoid('medial rektus', { c: [s * 18.6, -41, 112.5], r: [2.1, 24, 5.2], rot: [0, 0, s * 5] }, pMus));
+    out.push(ellipsoid('lateral rektus', { c: [s * 34.5, -39, 112.5], r: [2, 27, 5.2], rot: [0, 0, s * 29] }, pMus));
+    out.push(ellipsoid('superior rektus', { c: [s * 26, -42, 101.5], r: [5, 25, 2.2], rot: [-4, 0, s * 17] }, pMus));
+    out.push(ellipsoid('inferior rektus', { c: [s * 26, -42, 123.5], r: [5, 25, 2.2], rot: [4, 0, s * 17] }, pMus));
+    out.push(tube('optik sinir kılıfı', smoothPath([[s * 30.5, -50, 112.5, 2.9], [s * 25, -36, 113.6, 2.7], [s * 14.5, -12, 112.6, 2.4], [s * 6, -5, 107, 2.2]]), props('csf', { label: 'optik sinir kılıfı' })));
+    out.push(tube('optik sinir', smoothPath([[s * 30.5, -50, 112.5, 2.1], [s * 25, -36, 113.6, 2], [s * 14.5, -12, 112.6, 1.9], [s * 6, -5, 107, 1.9], [0, -2, 105.5, 2]]), props('whiteMatter', { label: 'optik sinir' })));
+    out.push(ellipsoid('lakrimal bez (orbita)', { c: [s * 43.5, -59, 103.5], r: [2.8, 6.6, 5.6], rot: [0, 0, s * 35] }, props('softTissue', { label: 'gözyaşı bezi (orbita)', comp: 'gland' })));
+    out.push(ellipsoid('sklera', { c: [s * 32.5, -62, 112], r: [12.4, 12.4, 12.4] }, props('softTissue', { label: 'sklera' })));
+    out.push(ellipsoid('vitreus', { c: [s * 32.5, -62, 112], r: [11.2, 11.2, 11.2] }, props('vitreous')));
+    out.push(ellipsoid('lens', { c: [s * 32.5, -70.6, 112], r: [4.5, 2, 4.5] }, props('lens')));
+    // geniz çevresi ve tükürük bezleri
+    out.push(ellipsoid('submandibuler bez', { c: [s * 34, -22, 208], r: [9, 13, 11] }, props('pancreas', { comp: 'gland' })));
+    out.push(ellipsoid('torus tubarius', { c: [s * 11, -2, 148], r: [5, 6, 9] }, props('softTissue', { label: 'geniz duvarı' })));
+    out.push(ellipsoid('stiloid çıkıntı', axisEllipsoid([s * 46, 22, 166], [s * -0.2, -0.24, 0.95], [16, 1.5, 1.5]), pCort));
+  }
+  // nazofarinks → orofarinks → hipofarinks
+  const pharynx: TubePt[] = smoothPath([[0, -6, 138, 7], [0, 1, 150, 9], [0, 4, 168, 8], [0, 5, 190, 7.5], [0, 2, 210, 8], [0, -4, 230, 8.5], [0, -10, 246, 7]]);
+  out.push(tube('farinks duvarı', pharynx.map((p) => [p[0], p[1] + 1, p[2], p[3] + 3.4] as TubePt), props('softTissue', { label: 'farinks duvarı' })));
+  out.push(tube('farinks', pharynx, air('farinks')));
+  // çene
+  const pJaw = props('corticalBone', { label: 'mandibula' }), pJawIn = props('trabecularBone', { label: 'mandibula', tex: { kind: 'trab', amp: 0.6, scale: 1.4, seed: 124 } });
+  for (const s of [-1, 1]) {
+    out.push(ellipsoid('kondil', { c: [s * 53, 12, 137], r: [8.5, 4.4, 5.5], rot: [0, 0, s * 14] }, pJaw));
+    out.push(ellipsoid('kondil içi', { c: [s * 53, 12, 137.5], r: [6.8, 2.8, 4] }, pJawIn));
+    out.push(
+      structure('mandibula ramus', 137, 200, (z, o) => {
+        // yassı kemik: önde çene çıkıntısı, arkada kondil boynu
+        const t = (z - 137) / 63, x = 52 - 5 * t, ya = 12 - 10 * t * t, yb = -14 - 16 * t * t;
+        const notch = z < 152 ? (152 - z) / 15 : 0;
+        const mid = (ya + yb) / 2;
+        const bar = (y0: number, y1: number) => {
+          if (Math.abs(y1 - y0) < 0.5) return;
+          o.push({ shape: seg(s * x, y0, s * (x - 1.5), y1, 3.3), p: pJaw });
+          o.push({ shape: seg(s * x, y0, s * (x - 1.5), y1, 1.5), p: pJawIn });
+        };
+        if (notch > 0) {
+          bar(ya - 1, ya - 1 - (1 - notch) * (ya - mid));
+          bar(yb + 1 + (1 - notch) * (mid - yb), yb + 1);
+        } else bar(ya, yb);
+      }),
+    );
+  }
+  out.push(tube('mandibula gövdesi', smoothPath([
+    [-46, -12, 194, 5.6], [-42, -32, 197, 6.4], [-31, -54, 201, 6.8], [-15, -69, 204, 7.4], [0, -74, 205, 8],
+    [15, -69, 204, 7.4], [31, -54, 201, 6.8], [42, -32, 197, 6.4], [46, -12, 194, 5.6],
+  ], 4), pJaw, { lumen: [pJawIn, 2.1] }));
+  // dil ve ağız tabanı
+  out.push(ellipsoid('ağız tabanı kasları', { c: [0, -36, 206], r: [23, 30, 10] }, props('muscle', { comp: 'muscle', tex: { kind: 'marble', amp: 0.06, scale: 3, seed: 97 } })));
+  out.push(ellipsoid('dil', { c: [0, -35, 184], r: [24, 33, 20] }, props('muscle', { comp: 'muscle', tex: { kind: 'marble', amp: 0.08, scale: 3, seed: 96 } })));
+  out.push(ellipsoid('dil septumu', { c: [0, -36, 182], r: [0.7, 26, 14] }, props('fat', { label: 'dil' })));
+  out.push(ellipsoid('ağız boşluğu', { c: [0, -48, 166], r: [18, 20, 1.5] }, air('ağız boşluğu')));
   out.push(...teeth(cfg));
   return out;
 }
 
 function archPoint(t: number, upper: boolean): [number, number] {
-  // t ∈ [-1, 1] ark boyunca
   const w = upper ? 31 : 29;
-  const x = w * Math.sin(t * 1.25);
-  const y = (upper ? -74 : -70) + 44 * (1 - Math.cos(t * 1.25));
-  return [x, y];
+  return [w * Math.sin(t * 1.25), (upper ? -75 : -72) + 44 * (1 - Math.cos(t * 1.25))];
 }
 
 function teeth(cfg: PhantomConfig): Structure[] {
   const out: Structure[] = [];
-  const enamel = props('enamel');
-  const dentin = props('dentin');
-  const alv = props('trabecularDense', { tex: { kind: 'trab', amp: 0.4, scale: 1.3, seed: 141 } });
+  const enamel = props('enamel', { label: 'diş' });
+  const dentin = props('dentin', { label: 'diş' });
+  const alvC = props('corticalBone', { label: 'diş yuvası (alveol)' });
+  const alv = props('trabecularDense', { label: 'diş yuvası (alveol)', tex: { kind: 'trab', amp: 0.4, scale: 1.3, seed: 141 } });
   const amalgam = props('amalgam');
-  const N = 14;
+  const N = 16, OCC = 177;
   for (const upper of [true, false]) {
-    const zc = upper ? 192 : 205; // oklüzal düzlem ~198
+    const zc = OCC + (upper ? -5 : 5);
     out.push(
-      structure(upper ? 'üst alveol' : 'alt alveol', upper ? 178 : 199, upper ? 197 : 216, (z, o) => {
-        // alveol kemiği (kök bölgesi)
-        const inRoot = upper ? z < 190 : z > 206;
-        for (let i = 0; i < N; i++) {
-          const t = -0.95 + (1.9 * i) / (N - 1);
-          const [x, y] = archPoint(t, upper);
-          const molar = Math.abs(t) > 0.55;
-          const r = molar ? 5.2 : Math.abs(t) > 0.3 ? 4.2 : 3.4;
-          if (inRoot) o.push({ shape: ell(x, y, r + 2.5, r + 2.5), p: alv });
-          const crown = upper ? z >= 190 : z <= 206;
-          o.push({ shape: ell(x, y, r, r * 0.85), p: crown ? enamel : dentin });
-          if (crown) o.push({ shape: ell(x, y, r * 0.55, r * 0.45), p: dentin });
-          if (cfg.implant === 'dental' && molar && (i % 3 !== 1) && Math.abs(z - zc) < 3.5) o.push({ shape: ell(x, y, r * 0.55, r * 0.5), p: amalgam });
+      structure(upper ? 'üst alveol' : 'alt alveol', upper ? 157 : OCC, upper ? OCC : 197, (z, o) => {
+        const h = upper ? OCC - z : z - OCC; // oklüzal düzlemden uzaklık
+        const pos = Array.from({ length: N }, (_, i) => {
+          const t = -0.98 + (1.96 * i) / (N - 1);
+          const [x, y] = archPoint(t, upper), a = Math.abs(t);
+          return { x, y, r: a > 0.62 ? 5 : a > 0.3 ? 3.6 : 2.9, molar: a > 0.62, i, rot: t * 1.25 };
+        });
+        if (h > 8) {
+          for (const q of pos) o.push({ shape: ell(q.x, q.y, q.r + 3.2, q.r + 3.4), p: alvC });
+          for (const q of pos) o.push({ shape: ell(q.x, q.y, q.r + 1.9, q.r + 2.1), p: alv });
+        }
+        for (const q of pos) {
+          const len = q.molar ? 19 : 21;
+          if (h > len) continue;
+          const taper = h < 8 ? 1 : 1 - 0.55 * ((h - 8) / (len - 8));
+          const rx = q.r * taper * (q.molar ? 1 : 0.95), ry = q.r * taper * (q.molar ? 0.95 : 1.15);
+          if (h < 8) o.push({ shape: ell(q.x, q.y, rx, ry, q.rot), p: enamel });
+          o.push({ shape: ell(q.x, q.y, rx - (h < 8 ? 1.3 : 0), ry - (h < 8 ? 1.3 : 0), q.rot), p: dentin });
+          o.push({ shape: ell(q.x, q.y, 0.7, 0.8), p: props('softTissue', { label: 'diş özü' }) });
+          if (cfg.implant === 'dental' && q.molar && q.i % 3 !== 1 && Math.abs(z - zc) < 3.5) o.push({ shape: ell(q.x, q.y, q.r * 0.55, q.r * 0.5), p: amalgam });
         }
       }),
     );
@@ -466,7 +363,8 @@ function teeth(cfg: PhantomConfig): Structure[] {
 }
 
 export function head(cfg: PhantomConfig): { soft: Structure[]; bone: Structure[]; brain: Structure[]; face: Structure[] } {
-  return { soft: headSoft(cfg), bone: skull(cfg), brain: brain(cfg), face: face(cfg) };
+  return { soft: headSoft(cfg), bone: skull(), brain: brain(cfg), face: face(cfg) };
 }
 
-export type { Paint };
+void valueNoise3;
+export type { Paint, Ch4 };

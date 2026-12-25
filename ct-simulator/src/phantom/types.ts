@@ -43,7 +43,24 @@ export interface BlobShape {
   radii: Float32Array; // r(φ), φ ∈ [0, 2π) eşit aralıklı
   rmax: number;
 }
-export type Shape2D = EllShape | SegShape | BlobShape;
+/** Kaba ızgarada örneklenmiş işaretli uzaklık alanı: d + off < 0 bölgesi doludur (mm). */
+export interface FieldShape {
+  k: 3;
+  /** (0,0) düğümü ve düğüm aralığı */
+  x0: number;
+  y0: number;
+  h: number;
+  nx: number;
+  ny: number;
+  d: Float32Array;
+  off: number;
+  /** dolu bölgenin düğüm sınırları */
+  a0: number;
+  a1: number;
+  b0: number;
+  b1: number;
+}
+export type Shape2D = EllShape | SegShape | BlobShape | FieldShape;
 
 export type TextureKind = 'noise' | 'trab' | 'lung' | 'mottle' | 'gyri' | 'marble' | 'septa';
 export interface Texture {
