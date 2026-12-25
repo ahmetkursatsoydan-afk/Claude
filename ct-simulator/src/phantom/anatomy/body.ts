@@ -30,8 +30,7 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
   const pDeep = props('fat', { tex: { kind: 'septa', amp: 0.035, scale: 6.5, seed: 153 }, label: 'kaslar arası yağ' });
   const pMus = muscleP('gövde kasları');
   const pMed = props('fat', { tex: { kind: 'septa', amp: 0.04, scale: 5.5, seed: 21 }, label: 'mediasten yağı' });
-  // maske: karın arka duvarındaki kasların (psoas, kuadratus lumborum) üstüne boyanmaz
-  const pLung = props('lung', { comp: 'lung', tex: lungTex, maskMaxW: 0.99, label: 'akciğer' });
+  const pLung = props('lung', { comp: 'lung', tex: lungTex, label: 'akciğer' });
   const pBelly = props('fat', { tex: bellyTex, label: 'karın içi yağ' });
   return [
     structure('gövde duvarı', TORSO_Z0, TORSO_Z1, (z, o) => {
@@ -41,9 +40,10 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
       put(o, TG, skin, 2, pFat);
       put(o, TG, s.f, 0.4, pDeep);
       if (z > 286) put(o, TG, s.r, z < LUNG_Z1 ? -1.2 : -0.6, z < 552 ? pMed : pBelly);
+      // akciğer kaslardan önce: karın arka duvarındaki psoas ve kuadratus lumborum üstte kalır
+      if (z < LUNG_Z1) put(o, TG, s.lung, 0, pLung);
       const m = trunkPack(z, cfg.arms);
       if (m.shape) o.push({ shape: m.shape, p: pMus, pickName: m.nameAt });
-      if (z < LUNG_Z1) put(o, TG, s.lung, 0, pLung);
     }),
   ];
 }
@@ -52,7 +52,7 @@ export function bodyWall(cfg: PhantomConfig): Structure[] {
 export function diaphragm(cfg: PhantomConfig): Structure[] {
   const pMus = props('muscle', { comp: 'muscle', label: 'diyafram' });
   // yalnızca akciğerin yerine geçer (kaslar ve omurga çevresi olduğu gibi kalır)
-  const pAbd = props('fat', { tex: bellyTex, maskMaxW: 0.5, label: 'karın içi yağ' });
+  const pAbd = props('fat', { tex: bellyTex, maskMaxW: 0.975, label: 'karın içi yağ' });
   const out: Structure[] = [
     structure('diyafram', DIA_Z0, 639, (z, o) => {
       const below = torsoSlice(z, cfg.arms).below;
