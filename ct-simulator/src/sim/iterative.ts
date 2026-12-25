@@ -195,11 +195,10 @@ export function iterativeRecon(
     if (!views) {
       projectJoseph([x], m, pix, bb, geo, [out]);
       if (blurBins >= 0.05) blurRows(out, nv, nb, blurBins);
-    } else
-      for (const v of views) {
-        projectJoseph([x], m, pix, bb, geo, [out], { v0: v, v1: v + 1 });
-        blurView(out, v);
-      }
+    } else {
+      projectJoseph([x], m, pix, bb, geo, [out], views);
+      for (const v of views) blurView(out, v);
+    }
   };
   const back = (sg: Float32Array, out: Float32Array, views: number[] | null) => {
     out.fill(0);

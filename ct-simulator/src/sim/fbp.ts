@@ -39,10 +39,38 @@ export function rampFilter(nb: number, dsMm: number, kernel: KernelDef) {
 
 /** Sinogramı (nv×nb) kernel ile filtreler; iki görünüm tek karmaşık FFT'de işlenir. */
 export function filterSinogram(p: Float32Array, geo: ProjGeom, kernel: KernelDef, out?: Float32Array): Float32Array {
+  return filterSinogramUp(p, geo, kernel, 1, out).q;
+}
+
+const upFft = new Map<number, FFT>();
+
+/**
+ * Filtreleme + bant sınırlı ara değerleme: ters FFT öncesinde tayf sıfırla uzatılır, böylece
+ * filtrelenmiş izdüşüm `up` kat sık örneklenir. Geri izdüşümün doğrusal ara değerlemesi, seyrek
+ * örneklerde tayfın kopyalarını tam bastıramaz ve kemik çevresinde ince tarama çizgileri bırakır;
+ * sık örnekleme bu kopyaları gözle görülmeyecek düzeye indirir.
+ */
+export function filterSinogramUp(p: Float32Array, geo: ProjGeom, kernel: KernelDef, up = 2, out?: Float32Array): { q: Float32Array; geo: ProjGeom } {
   const { nv, nb, ds } = geo;
   const { fft, H, L } = rampFilter(nb, ds, kernel);
-  const q = out ?? new Float32Array(nv * nb);
+  const nbu = nb * up, LU = L * up;
+  const q = out ?? new Float32Array(nv * nbu);
   const re = new Float64Array(L), im = new Float64Array(L);
+  let inv = fft;
+  if (up > 1) {
+    inv = upFft.get(LU) ?? new FFT(LU);
+    upFft.set(LU, inv);
+  }
+  const re2 = up > 1 ? new Float64Array(LU) : re, im2 = up > 1 ? new Float64Array(LU) : im;
+  // yeni örnekler dedektör merkezine göre simetrik kalsın: kesirli kayma (up−1)/(2·up)
+  const cs = new Float64Array(L), sn = new Float64Array(L);
+  const sh = (up - 1) / (2 * up);
+  for (let k = 0; k < L; k++) {
+    const kk = k <= L / 2 ? k : k - L;
+    const a = (-2 * Math.PI * kk * sh) / L;
+    cs[k] = Math.cos(a) * H[k] * up;
+    sn[k] = Math.sin(a) * H[k] * up;
+  }
   for (let v = 0; v < nv; v += 2) {
     re.fill(0);
     im.fill(0);
@@ -54,17 +82,39 @@ export function filterSinogram(p: Float32Array, geo: ProjGeom, kernel: KernelDef
       if (has2) im[b] = p[r1 + b];
     }
     fft.transform(re, im);
-    for (let k = 0; k < L; k++) {
-      re[k] *= H[k];
-      im[k] *= H[k];
+    if (up === 1)
+      for (let k = 0; k < L; k++) {
+        re[k] *= H[k];
+        im[k] *= H[k];
+      }
+    else {
+      re2.fill(0);
+      im2.fill(0);
+      const h = L / 2;
+      for (let k = 0; k < L; k++) {
+        const a = re[k] * cs[k] - im[k] * sn[k], b = re[k] * sn[k] + im[k] * cs[k];
+        if (k === h) {
+          // Nyquist bileşeni iki yana eşit bölünür (yalnız reel kısım kaymaz)
+          const w = 0.5 * H[k] * up * Math.cos(Math.PI * sh);
+          re2[h] += re[k] * w;
+          im2[h] += im[k] * w;
+          re2[LU - h] += re[k] * w;
+          im2[LU - h] += im[k] * w;
+        } else {
+          const d = k < h ? k : LU - (L - k);
+          re2[d] = a;
+          im2[d] = b;
+        }
+      }
     }
-    fft.transform(re, im, true);
-    for (let b = 0; b < nb; b++) {
-      q[r0 + b] = re[b];
-      if (has2) q[r1 + b] = im[b];
+    inv.transform(re2, im2, true);
+    const o0 = v * nbu, o1 = (v + 1) * nbu;
+    for (let b = 0; b < nbu; b++) {
+      q[o0 + b] = re2[b];
+      if (has2) q[o1 + b] = im2[b];
     }
   }
-  return q;
+  return { q, geo: up === 1 ? geo : { nv, nb: nbu, ds: ds / up } };
 }
 
 export function fbp(p: Float32Array, geo: ProjGeom, kernel: KernelDef, rg: ReconGrid): Float32Array {

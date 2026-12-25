@@ -23,9 +23,54 @@ export function viewAngles(nv: number): { cos: Float64Array; sin: Float64Array }
   return { cos, sin };
 }
 
+let tScratch: Float32Array | null = null;
+
+/** Her satırın dolu aralığı: boş hava izdüşüme katılmaz. */
+function rowExtents(a: Float32Array, n: number, j0: number, j1: number, i0: number, i1: number, ra: Int32Array, rb: Int32Array): void {
+  ra.fill(1);
+  rb.fill(0);
+  for (let j = j0; j <= j1; j++) {
+    const o = j * n;
+    let x = i0;
+    while (x <= i1 && a[o + x] === 0) x++;
+    if (x > i1) continue;
+    let y = i1;
+    while (a[o + y] === 0) y--;
+    ra[j] = x;
+    rb[j] = y;
+  }
+}
+
+/** Işınların satırları kestiği görünümler: her satırı bütün kanallara sırayla dağıtır (ardışık bellek erişimi). */
+function projectRows(a: Float32Array, n: number, j0: number, j1: number, ra: Int32Array, rb: Int32Array, pc: number, ps: number, ds: number, dx: number, acc: Float64Array, nb: number): void {
+  const c0 = (n - 1) / 2, cb = (nb - 1) / 2;
+  const du = ds / pc / dx, inv = 1 / du, tan = ps / pc;
+  const base = c0 - cb * du;
+  for (let j = j0; j <= j1; j++) {
+    const e0 = ra[j], e1 = rb[j];
+    if (e0 > e1) continue;
+    const u0 = base - (j - c0) * tan;
+    const lo = e0 > 0 ? e0 - 1 : 0, hi = e1 + 1 < n - 2 ? e1 + 1 : n - 2;
+    let xa = (lo - u0) * inv, xb = (hi - u0) * inv;
+    if (xa > xb) { const t = xa; xa = xb; xb = t; }
+    const ba = xa > 0 ? Math.ceil(xa) : 0, be = xb < nb - 1 ? Math.floor(xb) : nb - 1;
+    const o = j * n;
+    let u = u0 + ba * du;
+    for (let b = ba; b <= be; b++) {
+      const iu = u | 0;
+      const k = o + iu;
+      const v = a[k];
+      acc[b] += v + (a[k + 1] - v) * (u - iu);
+      u += du;
+    }
+  }
+}
+
 /**
- * Bir veya iki kanalı aynı anda izdüşürür. Çıktı birimi: kanal değeri × cm.
+ * Kanalları ayrı ayrı izdüşürür. Çıktı birimi: kanal değeri × cm.
+ * Yatık ışınlarda aynı döngü devrik görüntü üzerinde çalışır.
  * @param n ızgara boyutu, dx mm/piksel
+ * @param views [v0, v1) aralığı veya görünüm listesi; verilmeyenlere dokunulmaz
  */
 export function projectJoseph(
   imgs: Float32Array[],
@@ -34,120 +79,48 @@ export function projectJoseph(
   bb: BBox,
   geo: ProjGeom,
   outs: Float32Array[],
-  views?: { v0: number; v1: number },
+  views?: { v0: number; v1: number } | number[],
 ): void {
   const { nv, nb, ds } = geo;
-  const A = imgs[0], B = imgs.length > 1 ? imgs[1] : null;
-  const oA = outs[0], oB = outs.length > 1 ? outs[1] : null;
-  const c0 = (n - 1) / 2;
-  const cb = (nb - 1) / 2;
   const { cos, sin } = viewAngles(nv);
+  const list: number[] = [];
+  if (Array.isArray(views)) list.push(...views);
+  else for (let v = views?.v0 ?? 0; v < (views?.v1 ?? nv); v++) list.push(v);
   const i0 = Math.max(0, bb.i0), i1 = Math.min(n - 2, bb.i1);
   const j0 = Math.max(0, bb.j0), j1 = Math.min(n - 2, bb.j1);
-  if (i1 < i0 || j1 < j0) {
-    for (const o of outs) o.fill(0);
-    return;
-  }
-  // sınır kutusu köşeleri (mm)
-  const xa = (i0 - c0) * dx, xb = (i1 + 1 - c0) * dx, ya = (j0 - c0) * dx, yb = (j1 + 1 - c0) * dx;
-  const va = views?.v0 ?? 0, vb = views?.v1 ?? nv;
-  for (let v = va; v < vb; v++) {
-    const c = cos[v], s = sin[v];
-    const row = v * nb;
-    // bu görünümde kutunun s aralığı
-    const s1 = xa * c + ya * s, s2 = xb * c + ya * s, s3 = xa * c + yb * s, s4 = xb * c + yb * s;
-    const smin = Math.min(s1, s2, s3, s4) - dx, smax = Math.max(s1, s2, s3, s4) + dx;
-    const b0 = Math.max(0, Math.floor(smin / ds + cb)), b1 = Math.min(nb - 1, Math.ceil(smax / ds + cb));
-    for (let b = 0; b < b0; b++) {
-      oA[row + b] = 0;
-      if (oB) oB[row + b] = 0;
+  const steep = list.some((v) => Math.abs(cos[v]) < Math.abs(sin[v]));
+  const acc = new Float64Array(nb);
+  const ra = new Int32Array(n), rb = new Int32Array(n), ta = new Int32Array(n), tb = new Int32Array(n);
+  for (let c = 0; c < imgs.length; c++) {
+    const a = imgs[c], out = outs[c];
+    const empty = i1 < i0 || j1 < j0;
+    if (!empty) rowExtents(a, n, j0, j1, i0, i1, ra, rb);
+    let t = a;
+    if (steep && !empty) {
+      if (!tScratch || tScratch.length !== n * n) tScratch = new Float32Array(n * n);
+      t = tScratch;
+      const I0 = Math.max(0, i0 - 2), I1 = Math.min(n - 1, i1 + 2), J0 = Math.max(0, j0 - 2), J1 = Math.min(n - 1, j1 + 2);
+      const B = 24;
+      for (let jj = J0; jj <= J1; jj += B)
+        for (let ii = I0; ii <= I1; ii += B) {
+          const je = Math.min(J1, jj + B - 1), ie = Math.min(I1, ii + B - 1);
+          for (let j = jj; j <= je; j++) for (let i = ii, k = j * n + ii; i <= ie; i++, k++) t[i * n + j] = a[k];
+        }
+      rowExtents(t, n, i0, i1, j0, j1, ta, tb);
     }
-    for (let b = b1 + 1; b < nb; b++) {
-      oA[row + b] = 0;
-      if (oB) oB[row + b] = 0;
-    }
-    if (Math.abs(c) >= Math.abs(s)) {
-      // satır boyunca ilerle: x = (s_b − y·sinθ)/cosθ
-      const tan = s / c;
-      const dl = (dx / Math.abs(c)) * 0.1; // cm
-      for (let b = b0; b <= b1; b++) {
-        const sb = (b - cb) * ds;
-        // j için u(j) = (sb/c − (j−c0)·dx·tan)/dx + c0
-        const uj0 = sb / c / dx + c0 + c0 * tan; // u(j) = uj0 − j·tan
-        // u ∈ [i0, i1] olan j aralığı
-        let ja = j0, jb = j1;
-        if (Math.abs(tan) > 1e-12) {
-          const jA = (uj0 - i0) / tan, jB = (uj0 - i1) / tan;
-          const lo = Math.min(jA, jB), hi = Math.max(jA, jB);
-          ja = Math.max(j0, Math.ceil(lo));
-          jb = Math.min(j1, Math.floor(hi));
-        } else if (uj0 < i0 || uj0 > i1) {
-          ja = 1;
-          jb = 0;
-        }
-        let accA = 0, accB = 0;
-        let u = uj0 - ja * tan;
-        if (B) {
-          for (let j = ja; j <= jb; j++) {
-            const iu = u | 0;
-            const f = u - iu;
-            const idx = j * n + iu;
-            accA += A[idx] + (A[idx + 1] - A[idx]) * f;
-            accB += B[idx] + (B[idx + 1] - B[idx]) * f;
-            u -= tan;
-          }
-          oB![row + b] = accB * dl;
-        } else {
-          for (let j = ja; j <= jb; j++) {
-            const iu = u | 0;
-            const f = u - iu;
-            const idx = j * n + iu;
-            accA += A[idx] + (A[idx + 1] - A[idx]) * f;
-            u -= tan;
-          }
-        }
-        oA[row + b] = accA * dl;
+    for (const v of list) {
+      acc.fill(0);
+      const cc = cos[v], ss = sin[v];
+      let dl: number;
+      if (Math.abs(cc) >= Math.abs(ss)) {
+        dl = (dx / Math.abs(cc)) * 0.1; // cm
+        if (!empty) projectRows(a, n, j0, j1, ra, rb, cc, ss, ds, dx, acc, nb);
+      } else {
+        dl = (dx / Math.abs(ss)) * 0.1;
+        if (!empty) projectRows(t, n, i0, i1, ta, tb, ss, cc, ds, dx, acc, nb);
       }
-    } else {
-      // sütun boyunca ilerle: y = (s_b − x·cosθ)/sinθ
-      const cot = c / s;
-      const dl = (dx / Math.abs(s)) * 0.1;
-      for (let b = b0; b <= b1; b++) {
-        const sb = (b - cb) * ds;
-        const wi0 = sb / s / dx + c0 + c0 * cot; // w(i) = wi0 − i·cot
-        let ia = i0, ib = i1;
-        if (Math.abs(cot) > 1e-12) {
-          const iA = (wi0 - j0) / cot, iB = (wi0 - j1) / cot;
-          const lo = Math.min(iA, iB), hi = Math.max(iA, iB);
-          ia = Math.max(i0, Math.ceil(lo));
-          ib = Math.min(i1, Math.floor(hi));
-        } else if (wi0 < j0 || wi0 > j1) {
-          ia = 1;
-          ib = 0;
-        }
-        let accA = 0, accB = 0;
-        let w = wi0 - ia * cot;
-        if (B) {
-          for (let i = ia; i <= ib; i++) {
-            const jw = w | 0;
-            const f = w - jw;
-            const idx = jw * n + i;
-            accA += A[idx] + (A[idx + n] - A[idx]) * f;
-            accB += B[idx] + (B[idx + n] - B[idx]) * f;
-            w -= cot;
-          }
-          oB![row + b] = accB * dl;
-        } else {
-          for (let i = ia; i <= ib; i++) {
-            const jw = w | 0;
-            const f = w - jw;
-            const idx = jw * n + i;
-            accA += A[idx] + (A[idx + n] - A[idx]) * f;
-            w -= cot;
-          }
-        }
-        oA[row + b] = accA * dl;
-      }
+      const o = v * nb;
+      for (let b = 0; b < nb; b++) out[o + b] = acc[b] * dl;
     }
   }
 }

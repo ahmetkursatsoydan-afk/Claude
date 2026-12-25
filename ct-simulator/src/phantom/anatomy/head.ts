@@ -26,7 +26,7 @@ const NAPE: MuscleSeed[] = [
   ['splenius kapitis', (x, y, z) => cone(Math.abs(x), y, z, 48, 72, 150, 24, 68, 230, 4, 5)],
   ['rektus kapitis', (x, y, z) => cone(Math.abs(x), y, z, 12, 76, 158, 7, 52, 190, 5, 4)],
   ['oblikus kapitis', (x, y, z) => cone(Math.abs(x), y, z, 34, 62, 162, 12, 54, 190, 6, 5)],
-  ['levator skapula', (x, y, z) => cone(Math.abs(x), y, z, 36, 44, 178, 40, 42, 240, 5, 7)],
+  ['levator kası (kürek kemiğini kaldıran)', (x, y, z) => cone(Math.abs(x), y, z, 36, 44, 178, 40, 42, 240, 5, 7)],
   ['longus kapitis', (x, y, z) => cone(Math.abs(x), y, z, 10, 17, 160, 12, 22, 240, 5, 4)],
   ['skalen kaslar', (x, y, z) => cone(Math.abs(x), y, z, 24, 32, 196, 28, 30, 240, 4, 6)],
 ];
@@ -157,7 +157,7 @@ function skull(): Structure[] {
       const s = headSlice(z);
       put(o, fieldShape(HG, s.solid), pCort);
       // iki tabula arasında süngerimsi diploe
-      put(o, fieldShape(HG, s.bone, 1.55), pDip);
+      put(o, fieldShape(HG, s.diploe), pDip);
       if (z > 104 && z < 158) {
         // petröz kemik: iç kulağı saran yoğun kapsül
         const pet = field((x, y) => {
@@ -280,7 +280,7 @@ function face(cfg: PhantomConfig): Structure[] {
     out.push(ellipsoid('stiloid çıkıntı', axisEllipsoid([s * 46, 22, 166], [s * -0.2, -0.24, 0.95], [16, 1.5, 1.5]), pCort));
   }
   // nazofarinks → orofarinks → hipofarinks
-  const pharynx: TubePt[] = smoothPath([[0, -6, 138, 7], [0, 1, 150, 9], [0, 4, 168, 8], [0, 5, 190, 7.5], [0, 2, 210, 8], [0, -4, 230, 8.5], [0, -10, 246, 7]]);
+  const pharynx: TubePt[] = smoothPath([[0, -5, 147, 7.6], [0, 1, 154, 9], [0, 4, 168, 8], [0, 5, 190, 7.5], [0, 2, 210, 8], [0, -4, 230, 8.5], [0, -10, 246, 7]]);
   out.push(tube('farinks duvarı', pharynx.map((p) => [p[0], p[1] + 1, p[2], p[3] + 3.4] as TubePt), props('softTissue', { label: 'farinks duvarı' })));
   out.push(tube('farinks', pharynx, air('farinks')));
   // çene

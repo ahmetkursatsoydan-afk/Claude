@@ -100,7 +100,7 @@ function floorAt(ax: number, y: number): number {
   const hole = 220 - 90 * smooth(0.86, 1.2, hyp(ax / 15.5, (y - 39) / 18.5));
   let f = Math.max(base, back > 0 ? smax(mid, smax(post, hole, 3), 5) : base);
   // sfenoid küçük kanat ve petröz sırt: iki yanı dik tepeler
-  if (ax > 9 && ax < 66) f = smin(f, 96.5 + 2.2 * hyp(y - wingY(ax), 2.4), 2);
+  if (ax > 9 && ax < 66) f = smin(f, 96.8 + 1.9 * (hyp(y - wingY(ax), 3.6) - 3.6), 2.5);
   {
     const ux = 49 / 59.1, uy = 33 / 59.1;
     const s = clamp((ax - 13) * ux + (y - 12) * uy, 0, 59.1), t = s / 59.1;
@@ -116,7 +116,7 @@ function floorAt(ax: number, y: number): number {
   return f;
 }
 /** Çadır (tentoryum): beyincik ile oksipital loblar arasındaki zar */
-export const tentAt = (ax: number, y: number) => 97 + 0.36 * Math.max(0, y - 40) + 0.34 * ax;
+export const tentAt = (ax: number, y: number) => 95.6 + 0.18 * (hyp(y - 40, 7) + (y - 40)) + 0.26 * hyp(ax, 6) + 0.0013 * ax * ax;
 
 interface Base {
   f: Float32Array;
@@ -144,12 +144,13 @@ function skullBase(): Base {
 /** Orbita: arkada dar, önde geniş koni */
 export const orbit = (ax: number, y: number, z: number) => cone(ax, y, z, 15, -11, 113.5, 33, -65, 112, 4, 18.6);
 export const maxSinus = (ax: number, y: number, z: number) => {
-  const lat = smax(15.5 - ax, (-73 + 0.45 * (ax - 18) - y) * 0.91, 5);
-  const post = smax(lat, 0.78 * ax + 0.63 * y + 2.2, 5);
-  return smax(post, smax(133 + 0.12 * (ax - 20) - z, z - 160 + 0.3 * Math.abs(ax - 27), 4), 5);
+  const w = 2.4 * (valueNoise3(ax / 9 + 40, y / 9 + 40, z / 11 + 40, 87) - 0.5);
+  const lat = smax(15.5 - ax, (-73 + 0.45 * (ax - 18) - y) * 0.91, 8);
+  const post = smax(lat, 0.78 * ax + 0.63 * y + 2.2, 8);
+  return smax(post, smax(133 + 0.12 * (ax - 20) - z, z - 160 + 0.3 * Math.abs(ax - 27), 6), 7) + w - 0.6;
 };
 export const nasal = (ax: number, y: number, z: number) => smax(ax - 5 - 8.5 * smooth(110, 142, z), smax(Math.abs(y + 54) - 35, Math.abs(z - 135) - 24, 4), 4);
-export const ethmoid = (ax: number, y: number, z: number) => smax(ax - 11.4, smax(Math.abs(y + 50) - 24, Math.abs(z - 115) - 9.5, 3), 3);
+export const ethmoid = (ax: number, y: number, z: number) => smax(ax - 11.4, smax(Math.abs(y + 50) - 24, Math.max(101.4 + 5 * bump(ax, 0, 11) - z, z - 124.5), 3), 2);
 export const mastoidCells = (ax: number, y: number, z: number) => smin(elli(ax, y, z, 58, 47, 149, 8.5, 13, 18), elli(ax, y, z, 55, 36, 129, 5, 7, 5), 4);
 export const frontalSinus = (x: number, y: number, z: number) =>
   smin(elli(x, y, z, -9.5, -72.5, 92, 10.5, 4.1, 10), elli(x, y, z, 11, -72, 93.5, 12, 4, 8.5), 1.5) + 1.5 * (valueNoise3(x / 6 + 40, y / 14 + 40, z / 8 + 40, 81) - 0.45);
@@ -173,6 +174,8 @@ export interface HeadSlice {
   solid: Float32Array;
   /** yalnız kemik (iki tabula arası) */
   bone: Float32Array;
+  /** süngerimsi orta tabaka (ince kemikte yok) */
+  diploe: Float32Array;
   /** yüz iskeleti, boşlukları dolu (üzerine orbita, sinüs içerikleri boyanır); yoksa null */
   face: Float32Array | null;
   /** şakak kası */
@@ -186,7 +189,7 @@ export function headSlice(z: number): HeadSlice {
   if (hit) return hit;
   const { f, g } = skullBase();
   const skin = sym((ax, y) => (z > 70 ? faced : loft)(ax / egg(y, z), y, z));
-  const cav = new Float32Array(NX * NY), vaultD = new Float32Array(NX * NY), floor = new Float32Array(NX * NY), solid = new Float32Array(NX * NY).fill(50);
+  const cav = new Float32Array(NX * NY), vaultD = new Float32Array(NX * NY), floor = new Float32Array(NX * NY), solid = new Float32Array(NX * NY).fill(50), diploe = new Float32Array(NX * NY).fill(20);
   const inside = z < 215;
   const bone = sym((ax, y, i) => {
     if (!inside) return 50;
@@ -217,9 +220,11 @@ export function headSlice(z: number): HeadSlice {
       b = smin(b, s, 3);
     }
     solid[i] = b;
-    return Math.max(b, -c);
+    const w = Math.max(b, -c);
+    diploe[i] = Math.max(w + 1.5, 4.4 - (c - b));
+    return w;
   });
-  if (inside) for (const d of [cav, vaultD, floor, solid]) for (let b = 0; b < NY; b++) for (let a = 1; a <= MID; a++) d[b * NX + MID - a] = d[b * NX + MID + a];
+  if (inside) for (const d of [cav, vaultD, floor, solid, diploe]) for (let b = 0; b < NY; b++) for (let a = 1; a <= MID; a++) d[b * NX + MID - a] = d[b * NX + MID + a];
   else cav.fill(50);
   let face: Float32Array | null = null;
   if (z > 86 && z < 178)
@@ -254,7 +259,7 @@ export function headSlice(z: number): HeadSlice {
       if (z > 96) d = smin(d, elli(ax, y, z, 56 - (z - 130) * 0.06, -21, 128, 7, 20, 42), 4);
       return smax(d, skin[i] + 5.4, 2);
     });
-  const s: HeadSlice = { z, skin, cav, vault: vaultD, floor, solid, bone, face, temporalis };
+  const s: HeadSlice = { z, skin, cav, vault: vaultD, floor, solid, bone, diploe, face, temporalis };
   cache.push(s);
   if (cache.length > 14) cache.shift();
   return s;

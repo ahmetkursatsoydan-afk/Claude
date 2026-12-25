@@ -162,7 +162,7 @@ export function brain(cfg: PhantomConfig): Structure[] {
           }
         }
         // iç yüz (medial) korteksi, singulat ve parieto-oksipital sulkuslar
-        if (ax < 16 && t !== 0 && z < 104) {
+        if (ax < 16 && t !== 0 && z < 104 && !(z > 88 && y < -12)) {
           const gap = Math.max(0, Math.min(Math.max(0, y - yF), Math.max(0, yB - y)));
           const dm = hyp(Math.max(0, ax - 1), gap);
           if (dm < 16) {
@@ -170,6 +170,8 @@ export function brain(cfg: PhantomConfig): Structure[] {
             if (m < t) t = m;
           }
         }
+        // düz girus: orta yarığa bakan ince kabuk
+        if (z > 88 && y < -12 && ax < 1 + CORTEX && t === 2) t = 1;
         if (t !== 0) {
           const s = sylvian(ax, y, z, side);
           if (s < 5) {
@@ -234,7 +236,8 @@ export function brain(cfg: PhantomConfig): Structure[] {
     structure('tentoryum (beyin zarı)', 96, 128, (z, o) => {
       const { cav } = headSlice(z);
       const d = map((x, y, i) => (cav[i] > 6 || y < 0 ? 9 : Math.max(-infra(Math.abs(x), y, z), cav[i])));
-      put(o, map((x, y, i) => Math.max(d[i] - 0.45, 33 - y - Math.abs(x) * 0.3)), props('dura', { label: 'tentoryum (beyin zarı falks)' }));
+      // kesit içinde eğimli zar: gerçekten kalın, yoğunluğu düşük çizilir (alt kesitlerin çizgileri birleşir)
+      put(o, map((x, y, i) => Math.max(d[i] - 1.1, 31 - y - Math.abs(x) * 0.3)), props('dura', { label: 'tentoryum (beyin zarı falks)', opacity: 0.55 }));
       put(o, d, pCsf);
     }),
   );
@@ -275,19 +278,21 @@ export function brain(cfg: PhantomConfig): Structure[] {
   // arka çukur
   const cb = (x: number, y: number, z: number) => {
     const ax = Math.abs(x);
-    let d = smin(elli(ax, y, z, 26, 66, 138, 34, 36, 36), elli(ax, y, z, 0, 64, 126, 15, 32, 31), 9);
+    let d = smin(elli(ax, y, z, 28, 60, 138, 40, 44, 36), elli(ax, y, z, 0, 64, 126, 17, 33, 31), 9);
+    // önde köprü ve serebellopontin köşe sisternası
+    d = smax(d, 31 + 0.16 * ax - 9 * smooth(16, 34, ax) - y, 5);
     // arkada iki yarımküre arasındaki çentik
     d = smax(d, -elli(ax, y, z, 0, 106, 146, 4.5, 15, 26), 4);
     return d;
   };
-  const FOLIA: Ch4 = new Float32Array(GRAY.map((v, i) => v * 0.55 + CSF[i] * 0.45));
+  const FOLIA: Ch4 = new Float32Array(GRAY.map((v, i) => v * 0.76 + CSF[i] * 0.24));
   out.push(
     structure('beyincik (serebellum)', 98, 166, (z, o) => {
       const { cav } = headSlice(z);
       const d = map((x, y, i) => (cav[i] > 6 ? 10 : smax(smax(cav[i] + 1.8, 0.9 - infra(Math.abs(x), y, z), 2), cb(x, y, z), 4)));
       const fol = (x: number, y: number) => {
-        const r = hyp((Math.abs(x) - 6) * 0.86, y - 24, (z - 126) * 1.1) + 5 * (valueNoise3(x / 17 + 40, y / 17 + 40, z / 17 + 40, 53) - 0.5);
-        return Math.sin(r * 1.02) > 0.86 && r > 16;
+        const r = hyp((Math.abs(x) - 6) * 0.86, y - 24, (z - 126) * 1.1) + 9 * (valueNoise3(x / 19 + 40, y / 19 + 40, z / 19 + 40, 53) - 0.5);
+        return Math.sin(r * 1.35) > 0.62 + 0.9 * valueNoise3(x / 8 + 40, y / 8 + 40, z / 8 + 40, 59) - 0.2 && r > 16;
       };
       put(o, d, props('grayMatter', { comp: 'brain' }), 0, { pick: (x, y) => (fol(x, y) ? FOLIA : GRAY), pickName: () => 'beyincik (serebellum)' });
       put(

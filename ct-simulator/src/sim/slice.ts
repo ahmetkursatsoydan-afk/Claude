@@ -13,7 +13,7 @@ import { breathWeight, rasterizeSlab, type BBox, type Grid, type PhantomModel } 
 import { channelMassAtten } from '../physics/materials';
 import { buildPolyModel, applyBhc, polyEval, type PolyModel } from './poly';
 import { projectJoseph, backproject, type ProjGeom, type ReconGrid } from './projector';
-import { filterSinogram } from './fbp';
+import { filterSinogram, filterSinogramUp } from './fbp';
 import { adaptiveSinoFilter, estimateNoise, irImageDomain } from './ir';
 import { inpaintTrace, metalTrace } from './mar';
 import { Rng, hashSeed } from './rng';
@@ -99,6 +99,15 @@ function getWork(n: number): Work {
   return work;
 }
 
+/** Dedektör açıklığı: her kanal bu kadar alt ışınla örneklenip ortalanır (keskin kemik kenarında örtüşme çizgilerini önler). */
+const APERTURE_RAYS = 2;
+let fineBuf: Float32Array[] = [];
+/** İnce örneklenmiş izdüşümler için yeniden kullanılan alan. */
+function getFine(len: number): Float32Array[] {
+  if (!fineBuf.length || fineBuf[0].length !== len) fineBuf = [0, 1, 2, 3].map(() => new Float32Array(len));
+  return fineBuf;
+}
+
 function starvationCorrection(p: Float32Array, neq: Float32Array, nv: number, nb: number): void {
   const THR = 25;
   let any = false;
@@ -131,10 +140,12 @@ function starvationCorrection(p: Float32Array, neq: Float32Array, nv: number, nb
 
 export function blurRows(a: Float32Array, nv: number, nb: number, sigmaBins: number): void {
   if (sigmaBins < 0.05) return;
+  // Gauss örnekleri dar çekirdekte istenen varyansı vermez; ağırlıklar varyansı tam tutacak biçimde ölçeklenir
   const k1 = Math.exp(-1 / (2 * sigmaBins * sigmaBins));
   const k2 = Math.exp(-4 / (2 * sigmaBins * sigmaBins));
   const s = 1 + 2 * k1 + 2 * k2;
-  const w0 = 1 / s, w1 = k1 / s, w2 = k2 / s;
+  const g = Math.min(12, (sigmaBins * sigmaBins * s) / (2 * k1 + 8 * k2));
+  const w1 = (g * k1) / s, w2 = (g * k2) / s, w0 = 1 - 2 * w1 - 2 * w2;
   const row = new Float32Array(nb);
   for (let v = 0; v < nv; v++) {
     const o = v * nb;
@@ -241,7 +252,8 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
   const conc = makeConcFn(req.timeS);
   const w = getWork(n);
   const L = [0, 1, 2, 3].map(() => new Float32Array(NR));
-  const tmpL = K > 1 ? [0, 1, 2, 3].map(() => new Float32Array(NR)) : null;
+  const geoF: ProjGeom = { nv: geo.nv, nb: nb * APERTURE_RAYS, ds: Q.ds / APERTURE_RAYS };
+  const fine = getFine(NR * APERTURE_RAYS);
   const segV = (sIdx: number) => Math.floor((sIdx * geo.nv) / Math.max(1, K - 1));
   let hasI = false, hasM = false;
   let ras: ReturnType<typeof rasterizeSlab> | null = null;
@@ -255,30 +267,26 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
     hasM ||= ras.hasM;
     lap('raster');
     // --- kanal başına çizgi integralleri (g/cm²)
-    if (K === 1) {
-      if (accel) accel.forward(ras.buf, n, dx, ras.bb, geo, L);
-      else {
-        projectJoseph([ras.buf[0], ras.buf[1]], n, dx, ras.bb, geo, [L[0], L[1]]);
-        if (ras.hasI || ras.hasM) projectJoseph([ras.buf[2], ras.buf[3]], n, dx, ras.bb, geo, [L[2], L[3]]);
-      }
-    } else {
-      // bu anahtar anın etkilediği görünümler: önceki ve sonraki segment
-      const lo = segV(Math.max(0, k - 1)), hi = segV(Math.min(K - 1, k + 1));
-      const im = ras.hasI || ras.hasM;
-      if (accel) accel.forward(ras.buf, n, dx, ras.bb, geo, tmpL!);
-      else {
-        projectJoseph([ras.buf[0], ras.buf[1]], n, dx, ras.bb, geo, [tmpL![0], tmpL![1]], { v0: lo, v1: hi });
-        if (im) projectJoseph([ras.buf[2], ras.buf[3]], n, dx, ras.bb, geo, [tmpL![2], tmpL![3]], { v0: lo, v1: hi });
-      }
-      for (let v = lo; v < hi; v++) {
+    const chans = ras.hasM ? 4 : ras.hasI ? 3 : 2;
+    // bu anahtar anın etkilediği görünümler: önceki ve sonraki segment
+    const lo = K === 1 ? 0 : segV(Math.max(0, k - 1)), hi = K === 1 ? geo.nv : segV(Math.min(K - 1, k + 1));
+    if (accel) accel.forward(ras.buf, n, dx, ras.bb, geoF, fine);
+    else projectJoseph(ras.buf.slice(0, chans), n, dx, ras.bb, geoF, fine.slice(0, chans), { v0: lo, v1: hi });
+    for (let v = lo; v < hi; v++) {
+      let wk = 1 / APERTURE_RAYS;
+      if (K > 1) {
         const sIdx = v < segV(k) ? k - 1 : k; // görünümün segmenti
         const va = segV(sIdx), vb = segV(sIdx + 1);
         const f = (v - va) / Math.max(1, vb - va);
-        const wk = sIdx === k ? 1 - f : f;
-        const o = v * nb;
-        for (let c = 0; c < (im ? 4 : 2); c++) {
-          const src = tmpL![c], dst = L[c];
-          for (let bb = 0; bb < nb; bb++) dst[o + bb] += wk * src[o + bb];
+        wk *= sIdx === k ? 1 - f : f;
+      }
+      const o = v * nb, of = o * APERTURE_RAYS;
+      for (let c = 0; c < chans; c++) {
+        const src = fine[c], dst = L[c];
+        for (let bb = 0, q = of; bb < nb; bb++) {
+          let a = 0;
+          for (let r = 0; r < APERTURE_RAYS; r++) a += src[q++];
+          dst[o + bb] += wk * a;
         }
       }
     }
@@ -293,7 +301,9 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
   const fwhm = Math.sqrt(focalIso * focalIso + (2.355 * 2.355 * Q.ds * Q.ds) / 12);
   const sigB = fwhm / 2.355 / Q.ds;
   if (cap) cap.blurBins = sigB;
-  for (let c = 0; c < 4; c++) if (c < 2 || ras.hasI || ras.hasM) blurRows(L[c], geo.nv, geo.nb, sigB);
+  // alt ışın ortalaması varyansın bir bölümünü zaten sağlar: (1 − 1/n²)/12
+  const sigRest = Math.sqrt(Math.max(0, sigB * sigB - (1 - 1 / (APERTURE_RAYS * APERTURE_RAYS)) / 12));
+  for (let c = 0; c < 4; c++) if (c < 2 || ras.hasI || ras.hasM) blurRows(L[c], geo.nv, geo.nb, sigRest);
 
   // --- polikromatik geçirgenlik
   const poly = getPoly(req.kVp, req.bowtie, nb, Q.ds);
@@ -514,14 +524,19 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
   if (req.recon === 'IR') adaptiveSinoFilter(pr, wr, rgeo.nv, nb, 0.3 + 0.12 * req.irLevel);
   const m = req.matrix;
   const rg: ReconGrid = { m, pix: req.dfov / m, cx: req.reconCx, cy: req.reconCy };
-  let q = filterSinogram(pr, rgeo, kernel);
+  const keepQ = !!cap || !!req.debug;
+  let q = keepQ ? filterSinogram(pr, rgeo, kernel) : pr;
   if (cap) {
     cap.q = new Float32Array(q);
     cap.rg = rg;
   }
-  const bpFn = (qq: Float32Array, out: Float32Array) => (accel ? accel.backproject(qq, rgeo, rg, out) : backproject(qq, rgeo, rg, out));
+  const bpFn = (src: Float32Array, out: Float32Array) => {
+    const up = filterSinogramUp(src, rgeo, kernel, 2);
+    if (accel) accel.backproject(up.q, up.geo, rg, out);
+    else backproject(up.q, up.geo, rg, out);
+  };
   let mu = new Float32Array(m * m);
-  bpFn(q, mu);
+  bpFn(pr, mu);
   const muRef = poly.muRef;
   const toHU = (arr: Float32Array) => {
     const out = new Float32Array(arr.length);
@@ -542,9 +557,9 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
       const tr = metalTrace(mask, rg, rgeo);
       const p2 = new Float32Array(pr);
       inpaintTrace(p2, tr, rgeo);
-      q = filterSinogram(p2, rgeo, kernel);
+      if (keepQ) q = filterSinogram(p2, rgeo, kernel);
       mu = new Float32Array(m * m);
-      bpFn(q, mu);
+      bpFn(p2, mu);
       const hu2 = toHU(mu);
       for (let i = 0; i < m * m; i++) if (mask[i]) hu2[i] = hu[i];
       hu = hu2;
