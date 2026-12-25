@@ -31,21 +31,23 @@ function sig(t: number, a0: number, a1: number, tm: number, w: number, tau = 500
 /** Temel eğriler (mg/mL) */
 export function baseCurves(t: number) {
   // Sistemik denge: yavaş yükselir, yavaşça yıkanır
-  const eq = 6.3 * smoothStep(t, 24, 24) * Math.exp(-Math.max(0, t - 70) / 700);
+  const eq = 5 * smoothStep(t, 24, 24) * Math.exp(-Math.max(0, t - 70) / 700);
   // Enjeksiyon tarafı venöz giriş (SVC, brakiyosefalik): enjeksiyon süresince çok yoğun
   const svc = t > 3 && t < INJ_END + 12 ? 38 * smoothStep(t, 3, 2.5) * (t > INJ_END ? Math.exp(-(t - INJ_END) / 2.5) : 1) : 0;
   const rightHeart = 16 * gammaVariate(t, 6, 16, 2.2) + 0.9 * eq;
   const arterial = 12.5 * gammaVariate(t, 11, 27, 2.6) + eq;
-  const portal = 6.0 * gammaVariate(t, 24, 48, 2.4) + 1.05 * eq;
-  const venousLate = 3.0 * gammaVariate(t, 30, 62, 2.2) + 1.0 * eq;
+  const portal = 3.4 * gammaVariate(t, 23, 47, 2.3) + 0.95 * eq;
+  const venousLate = 1.2 * gammaVariate(t, 30, 62, 2.2) + 1.0 * eq;
+  // Bacak toplardamarları geç dolar; böbreküstü alt ana toplardamarda böbrek venöz dönüşüyle karışır
+  const legVein = eq / (1 + Math.exp(-(t - 86) / 17));
   // Böbrek atılımı (toplayıcı sistem)
   const excretory = 70 * smoothStep(t, 150, 220);
-  return { eq, svc, rightHeart, arterial, portal, venousLate, excretory };
+  return { eq, svc, rightHeart, arterial, portal, venousLate, legVein, excretory };
 }
 
 export type CompartmentId =
   | 'svc' | 'rightHeart' | 'pulmArtery' | 'pulmVein' | 'leftHeart' | 'aorta' | 'artery'
-  | 'portal' | 'hepaticVein' | 'ivcSupra' | 'ivcInfra' | 'vein' | 'venousSinus'
+  | 'portal' | 'hepaticVein' | 'ivcSupra' | 'ivcInfra' | 'renalVein' | 'legVein' | 'vein' | 'venousSinus'
   | 'liver' | 'spleen' | 'pancreas' | 'kidneyCortex' | 'kidneyMedulla' | 'collecting'
   | 'myocardium' | 'muscle' | 'bowelWall' | 'stomachWall' | 'brain' | 'choroid' | 'thyroid'
   | 'lung' | 'adrenal' | 'lymph' | 'prostate' | 'marrow' | 'skin' | 'gland' | 'bladderLayer';
@@ -63,8 +65,10 @@ export function compartmentConc(id: string, t: number): number {
     case 'artery': return c.arterial;
     case 'portal': return c.portal;
     case 'hepaticVein': return 0.6 * c.venousLate + 0.35 * c.portal;
-    case 'ivcSupra': return 0.5 * c.arterial * smoothStep(t, 20, 8) + 0.5 * c.venousLate;
-    case 'ivcInfra': return c.venousLate * smoothStep(t, 35, 15);
+    case 'renalVein': return 0.9 * c.arterial * smoothStep(t, 19, 7);
+    case 'ivcSupra': return 0.55 * c.arterial * smoothStep(t, 20, 8) + 0.4 * c.legVein;
+    case 'ivcInfra': return 0.85 * c.legVein + 0.12 * c.venousLate * smoothStep(t, 35, 15);
+    case 'legVein': return c.legVein;
     case 'vein': return c.venousLate;
     case 'venousSinus': return 0.8 * c.venousLate + 0.25 * c.arterial;
     case 'liver': return sig(t, 0.4, 2.3, 48, 7, 420);

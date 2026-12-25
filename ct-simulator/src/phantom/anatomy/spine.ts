@@ -1,10 +1,10 @@
 /**
  * Omurga: her omur kendi yerel çerçevesinde kapsül ve elipsoitlerin yumuşak birleşimidir
  * (gövde, pediküller, laminalar, transvers/spinöz ve eklem çıkıntıları); gövde eğriliğe göre
- * öne-arkaya yatıktır. Diskler, spinal kanal ve kord, sakrum ve koksiks.
+ * öne-arkaya yatıktır. Diskler, spinal kanal ve kord. Sakrum `pelvis` modülündedir.
  */
 import { ell, props, structure } from '../primitives';
-import { clamp, cone, elli, elli2, fieldGrid, fieldShape, pchip, smax, smin, smooth, sup } from '../sdf';
+import { clamp, cone, elli, elli2, fieldGrid, fieldShape, smax, smin, sup } from '../sdf';
 import type { FieldShape, Paint, PaintProps, Structure } from '../types';
 import { VERTEBRAE, interpTable, spineY, type Vertebra } from './common';
 
@@ -119,28 +119,6 @@ function atlas(x: number, y: number, z: number): number {
 const dens = (x: number, y: number, z: number) => cone(x, y - spineY(166), z, 0, 0.5, 163, 0, 0.5, 178, 5.2, 5.6);
 
 /* ------------------------------------------------------------------------ */
-/* Sakrum                                                                    */
-/* ------------------------------------------------------------------------ */
-
-/** Sakrum ön yüzü, kalınlığı ve yarı genişliği (alalar dahil) */
-const SAC = pchip([
-  [764, 34, 40, 27],
-  [772, 37, 40, 46],
-  [782, 42, 39, 57],
-  [800, 52, 37, 55],
-  [820, 65, 33, 46],
-  [840, 78, 28, 35],
-  [856, 87, 22, 25],
-  [870, 93, 16, 15],
-  [888, 96, 11, 9],
-  [906, 94, 8, 5],
-]);
-export function sacrumAt(z: number): { yAnt: number; th: number; hw: number } | null {
-  if (z < 767 || z > 905) return null;
-  return { yAnt: SAC(z, 1), th: SAC(z, 2), hw: SAC(z, 3) };
-}
-
-/* ------------------------------------------------------------------------ */
 /* Kesitler                                                                   */
 /* ------------------------------------------------------------------------ */
 
@@ -210,7 +188,7 @@ export function spine(): Structure[] {
   );
   // Spinal kanal + kord
   out.push(
-    structure('spinal kanal', 150, 852, (z, o) => {
+    structure('spinal kanal', 150, 767, (z, o) => {
       if (z < 767) {
         const v = nearestVert(z), cd = canalDims(v), ccy = canalCenterY(z, v), L = v.type === 'L';
         o.push({ shape: ell(0, ccy, cd.rx - 0.6, cd.ry - 0.4, 0, 2.2), p: pFat });
@@ -222,29 +200,8 @@ export function spine(): Structure[] {
         if (z > 570)
           // kauda ekuina kökleri: kesenin arkasında
           for (const s of [-1, 1]) for (const [x, y] of [[2.6, 2.6], [5.4, 1.2], [1, 4]]) o.push({ shape: ell(s * x, ccy + y, 0.9, 0.8), p: pSoft });
-      } else {
-        const a = sacrumAt(z);
-        if (!a) return;
-        const f = 1 - smooth(772, 850, z);
-        o.push({ shape: ell(0, a.yAnt + a.th * 0.74, 4 + 9 * f, 2 + 4.4 * f), p: pFat });
-        if (z < 830) o.push({ shape: ell(0, a.yAnt + a.th * 0.74, 1.5 + 6 * f, 1.2 + 3.4 * f), p: pCsf });
       }
     }),
   );
   return out;
-}
-
-/** Sakrum + koksiks (pelvis kemikleriyle birlikte boyanır) */
-export function sacrum(): Structure[] {
-  return [
-    structure('sakrum', 765, 905, (z, o) => {
-      const a = sacrumAt(z);
-      if (!a) return;
-      const cy = a.yAnt + a.th / 2;
-      o.push({ shape: ell(0, cy, a.hw, a.th / 2, 0, 2.6), p: pCort });
-      o.push({ shape: ell(0, cy, a.hw - 1.6, a.th / 2 - 1.6, 0, 2.6), p: pTrab });
-      if (Math.abs(z - 795) < 1.5) o.push({ shape: ell(0, cy - 2, 18, 5), p: pDisc });
-      if (z > 775 && z < 860) for (const s of [-1, 1]) o.push({ shape: ell(s * (14 + (860 - z) * 0.08), cy, 3.2, a.th * 0.35), p: pSoft });
-    }),
-  ];
 }

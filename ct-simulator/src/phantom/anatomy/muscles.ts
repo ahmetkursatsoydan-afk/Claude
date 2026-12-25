@@ -6,6 +6,8 @@
 import { bump, clamp, cone, elli, elli2, fieldShape, line2, pathNear, pchip, smax, smooth } from '../sdf';
 import type { FieldShape } from '../types';
 import { spineY, torsoAt, type Vertebra } from './common';
+import { MUSCLE_TABS } from './muscleTables';
+import { pelvisSlice } from './pelvisShape';
 import { MID, RIBS, TG, at, cageCy, torsoSlice, type Arms, type TorsoSlice } from './torso';
 
 /** Düğüm: x = |x|, f = fasyaya, r = kafes iç yüzüne uzaklık, phi = arka orta hattan açı (derece) */
@@ -22,6 +24,8 @@ export interface Seed {
   z0: number;
   z1: number;
   at: (z: number) => SeedFn;
+  /** boşluk içinde de yer alabilir (psoas, iliakus, kalça ve uyluk kasları) */
+  inner?: boolean;
 }
 
 const lens = (t: number) => Math.sqrt(Math.max(0, 1 - t * t));
@@ -200,21 +204,21 @@ const chest = (arms: Arms): Seed[] => [
     at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x),
   },
   {
-    name: 'sırt kasları (erektör spina)', z0: 268, z1: 590,
+    name: 'sırt kasları (erektör spina)', z0: 268, z1: 590.01,
     at: (z) => {
       const y = backY(z) - TRAP(z, 2) - 7 * ends(z, 312, 440, 16, 24) - 1, g = smooth(440, 560, z);
       return (p) => elli2(p.x, p.y, 12, y - 7, 10 + 2 * g, 15 + 4 * g);
     },
   },
   {
-    name: 'sırt kasları (erektör spina)', z0: 268, z1: 590,
+    name: 'sırt kasları (erektör spina)', z0: 268, z1: 590.01,
     at: (z) => {
       const y = backY(z) - TRAP(z, 2) - 7 * ends(z, 312, 440, 16, 24) - 1, g = smooth(440, 560, z);
       return (p) => elli2(p.x, p.y, 30 + 2 * g, y - 7 - 2 * g, 13 + 3 * g, 13 + 5 * g);
     },
   },
   {
-    name: 'sırt kasları (erektör spina)', z0: 300, z1: 590,
+    name: 'sırt kasları (erektör spina)', z0: 300, z1: 590.01,
     at: (z) => {
       const y = backY(z) - TRAP(z, 2) - 7 * ends(z, 312, 440, 16, 24) - 1, g = smooth(440, 560, z), e = ends(z, 300, 600, 40, 10);
       return (p) => elli2(p.x, p.y, 49 + 6 * g, y - 10 - 2 * g, (12 + 3 * g) * e, (11 + 5 * g) * e);
@@ -256,7 +260,7 @@ for (let k = 0; k < 182; k++) {
   for (const q of RIBS) if (k <= q.cart && !Number.isNaN(q.z[k])) b = Math.max(b, q.z[k]);
   MARGIN[k] = k > 150 ? Math.min(b, 500) : b;
 }
-const OBL = pchip([[470, 74, 118], [520, 62, 126], [560, 55, 132], [610, 50, 138], [700, 48, 140], [760, 52, 142], [800, 60, 146], [850, 80, 150]]);
+const OBL = pchip([[470, 74, 118], [520, 62, 126], [560, 55, 132], [610, 50, 138], [695, 48, 140], [711, 60, 142], [724, 95, 142], [745, 103, 143], [765, 108, 144], [790, 110, 146], [812, 116, 147], [838, 126, 149], [862, 138, 150]]);
 
 const wall: Seed[] = [
   {
@@ -292,6 +296,44 @@ const wall: Seed[] = [
   })),
 ];
 
+/** Tablodaki kas: eğik elips, uçlarda kapanır */
+const fromTab = ([name, keys]: (typeof MUSCLE_TABS)[number]): Seed => {
+  const f = pchip(keys);
+  return {
+    name, z0: keys[0][0], z1: keys[keys.length - 1][0], inner: true,
+    at: (z) => {
+      const cx = f(z, 1), cy = f(z, 2), rx = f(z, 3), ry = f(z, 4), a = (f(z, 5) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), R = Math.max(rx, ry) + 7;
+      return (p) => {
+        const dx = p.x - cx, dy = p.y - cy;
+        if (dx > R || dx < -R || dy > R || dy < -R) return 20;
+        return elli2(dx * c + dy * s, dy * c - dx * s, 0, 0, rx, ry);
+      };
+    },
+  };
+};
+const table = MUSCLE_TABS.map(fromTab);
+/** Levator ani: pubisten rektumun arkasına uzanan huni; aşağı indikçe daralır */
+const LEV = pchip([
+  [868, 47, -4, 46, 14, 42, 34, 32, 54, 14, 70, 0, 74],
+  [880, 14, -42, 30, -14, 32, 14, 28, 42, 16, 66, 0, 73],
+  [892, 9, -43, 22, -16, 23, 12, 21, 40, 13, 62, 0, 68],
+  [906, 8, -44, 15, -18, 15, 10, 15, 36, 11, 57, 0, 63],
+  [916, 8, -40, 12, -18, 12, 8, 12, 32, 9, 52, 0, 58],
+]);
+const levator: Seed = {
+  name: 'levator ani (pelvis tabanı kası)', z0: 868, z1: 916, inner: true,
+  at: (z) => {
+    const q: number[] = [];
+    for (let i = 1; i <= 12; i++) q.push(LEV(z, i));
+    return (p) => {
+      if (p.x > 52 || p.y > 80 || p.y < -50) return 20;
+      let d = 20;
+      for (let i = 0; i < 10; i += 2) d = Math.min(d, line2(p.x, p.y, q[i], q[i + 1], q[i + 2], q[i + 3], 1.5 + i * 0.12, 1.7 + i * 0.12));
+      return d;
+    };
+  },
+};
+
 /* ------------------------------------------------------------------------ */
 /* Paketleme                                                                 */
 /* ------------------------------------------------------------------------ */
@@ -303,17 +345,21 @@ export function trunkPack(z: number, arms: Arms, extra?: (z: number) => Seed[]):
   const key = arms + z.toFixed(3);
   const hit = packs.get(key);
   if (hit) return { ...hit, s };
-  const list = [...chest(arms), ...wall, ...(extra?.(z) ?? [])].filter((q) => z > q.z0 && z < q.z1);
+  const list = [...chest(arms), ...wall, ...table, levator, ...(extra?.(z) ?? [])].filter((q) => z > q.z0 && z < q.z1);
+  const pel = pelvisSlice(z)?.bone;
   const fn = list.map((q) => q.at(z));
   const { nx: NX, ny: NY, h, y0 } = TG;
   const d = new Float32Array(NX * NY), who = new Uint8Array(NX * NY), cy = cageCy(z);
+  // leğen ve uylukta kaslar komşularına kadar genişler; sırt kaslarının arası neredeyse bitişiktir
+  const grow = list.map((q) => (q.name.includes('sırt kas') || q.name === 'multifidus' ? 1.2 : z > 760 && q.inner ? 2.4 * smooth(760, 800, z) : z < 300 && q.inner ? 1 : 0));
+  const back = list.map((q) => q.name.includes('sırt kas') || q.name === 'multifidus');
   const p: Node = { x: 0, y: 0, f: 0, r: 0, phi: 0 };
   for (let b = 0; b < NY; b++) {
     const y = y0 + b * h, m = b * NX + MID;
     for (let a = 0; a <= MID; a++) {
       const i = m + a;
-      // zarf: fasyanın içi, kafesin, kaburga ve kıkırdakların dışı
-      const e = Math.max(s.f[i] + 0.3, 1.1 - s.r[i], 0.9 - s.bone[i], 0.9 - s.cart[i]);
+      // zarf: fasyanın içi, kemik ve kıkırdakların dışı; duvar kasları boşluğa da girmez
+      const e = Math.max(s.f[i] + 0.3, 0.9 - s.bone[i], 0.9 - s.cart[i], pel ? 0.8 - pel[i] : -9), rim = 1.1 - s.r[i];
       let v = e, w = 0;
       if (e < 3) {
         p.x = a * h;
@@ -321,17 +367,26 @@ export function trunkPack(z: number, arms: Arms, extra?: (z: number) => Seed[]):
         p.f = s.f[i];
         p.r = s.r[i];
         p.phi = (Math.atan2(p.x, y - cy) * 180) / Math.PI;
-        let q0 = 1e9, q1 = 1e9;
+        let q0 = 1e9, q1 = 1e9, w1 = 0;
+        const wave = 1.1 * Math.sin(p.x * 0.21 + y * 0.33 + z * 0.02);
         for (let k = 0; k < fn.length; k++) {
-          const q = fn[k](p);
+          let q = fn[k](p);
+          if (q > 15) continue;
+          q += (k & 1 ? wave : -wave) * 0.5 - grow[k];
+          if (rim > q && !list[k].inner) q = rim;
           if (q < q0) {
             q1 = q0;
+            w1 = w;
             q0 = q;
             w = k;
-          } else if (q < q1) q1 = q;
+          } else if (q < q1) {
+            q1 = q;
+            w1 = k;
+          }
         }
         // komşu kaslar arasında ~1,3 mm yağ düzlemi
-        v = Math.max(e, q0, (1.3 - (q1 - q0)) / 2);
+        const gap = back[w] && back[w1] ? 0.5 : 1.3;
+        v = Math.max(e, q0, (gap - (q1 - q0)) / 2);
       }
       d[i] = d[m - a] = v;
       who[i] = who[m - a] = w;

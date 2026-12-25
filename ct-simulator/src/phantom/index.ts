@@ -9,11 +9,12 @@ import { PhantomModel } from './raster';
 import type { EllShape, Paint, PhantomConfig, Shape2D, Structure } from './types';
 import { HABITUS_FAT, habitusShift, torsoAt, type TorsoLayers } from './anatomy/common';
 import { ell } from './primitives';
-import { arms, bodyWall, fissures, diaphragm, legs, psoas, trunkMuscles } from './anatomy/body';
-import { sacrum, spine } from './anatomy/spine';
+import { arms, bodyWall, fissures, diaphragm, legs } from './anatomy/body';
+import { spine } from './anatomy/spine';
 import { airways, esophagus, greatVessels, heart, lungTrees, lymphNodes, thoraxBones } from './anatomy/thorax';
 import { abdomen, kidneys, retroperitoneum } from './anatomy/abdomen';
-import { pelvis } from './anatomy/pelvis';
+import { bowel } from './anatomy/bowel';
+import { pelvis, sacrum } from './anatomy/pelvis';
 import { head } from './anatomy/head';
 import { neck } from './anatomy/neck';
 import { table } from './anatomy/table';
@@ -67,33 +68,24 @@ function fit(list: Structure[], cfg: PhantomConfig, layer?: (L: TorsoLayers, z: 
   });
 }
 const toEll = (e: TorsoLayers['skin'], grow = 0) => ell(e.cx, e.cy, e.rx + grow, e.ry + grow, 0, e.n);
-const inMuscle = (L: TorsoLayers) => toEll(L.muscle, -0.6);
 const inSkin = (L: TorsoLayers) => toEll(L.fat, -2);
-/** Batın: pelviste rektum/mezorektum boşluğun arka sınırının gerisine uzanır */
-const inBelly = (L: TorsoLayers, z: number) => toEll(L.cavity, z > 790 ? 1.5 + 24 * Math.min(1, (z - 790) / 40) : 1.5);
-const inWall = (L: TorsoLayers) => toEll(L.muscle, -9);
 
 export function buildPhantom(cfg: PhantomConfig): PhantomModel {
   const h = head(cfg);
-  // kasık hizasının altında uyluklar gövdenin önüne geçer (perine arada kalır)
-  const CROTCH = 908;
-  const wall = fit(bodyWall(cfg), cfg);
   const s: Structure[] = [
     ...table(),
     ...arms(cfg, 'soft'),
-    ...wall.map((s) => ({ ...s, zMin: CROTCH + 0.01 })),
     ...legs(cfg),
     ...h.soft,
-    ...wall.map((s) => ({ ...s, zMax: CROTCH })),
+    ...fit(bodyWall(cfg), cfg),
     ...moving(fit(fissures(), cfg), 0.6),
     ...moving(fit(lungTrees(cfg), cfg), 0.6),
     ...moving(fit(diaphragm(cfg), cfg), 1),
     ...fit(neck(), cfg, inSkin),
-    ...fit(trunkMuscles(), cfg, inMuscle),
-    ...moving(fit(retroperitoneum(), cfg, inWall), 0.7),
-    ...fit(psoas(), cfg),
-    ...moving(fit(abdomen(cfg), cfg, inBelly), 0.85),
-    ...moving(fit(kidneys(), cfg, inWall), 0.7),
+    ...moving(fit(retroperitoneum(), cfg), 0.7),
+    ...moving(fit(kidneys(), cfg), 0.7),
+    ...moving(fit(bowel(), cfg), 0.6),
+    ...moving(fit(abdomen(cfg), cfg), 1),
     ...fit(pelvis(cfg), cfg),
     ...moving(fit(heart(), cfg), 0.3),
     ...fit(greatVessels(cfg), cfg),

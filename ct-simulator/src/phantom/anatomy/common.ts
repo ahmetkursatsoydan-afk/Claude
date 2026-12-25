@@ -197,6 +197,26 @@ export function habitusShift(z: number, k: number): number {
   return a && b ? (a.muscle.cy - b.muscle.cy) * Math.min(1, Math.max(0, (z - 260) / 50)) : 0;
 }
 
+/** Uyluk ve bacak: [z, |cx|, cy, r] deri yüzeyi (orta yapı); kas yarıçapı r − 18 */
+export const THIGH_KEYS: [number, number, number, number][] = [
+  [895, 92, 20, 88],
+  [940, 92, 18, 92],
+  [1000, 90, 16, 85],
+  [1100, 89, 15, 76],
+  [1200, 87, 16, 64],
+  [1280, 86, 18, 56],
+  [1330, 86, 22, 52],
+  [1400, 86, 26, 48],
+  [1500, 86, 30, 44],
+  [1600, 86, 34, 36],
+  [1700, 86, 40, 26],
+  [1745, 86, 45, 12],
+];
+export function legAt(z: number): { cx: number; cy: number; r: number } | null {
+  if (z < THIGH_KEYS[0][0] || z > THIGH_KEYS[THIGH_KEYS.length - 1][0]) return null;
+  return { cx: interpTable(THIGH_KEYS, z, 1), cy: interpTable(THIGH_KEYS, z, 2), r: interpTable(THIGH_KEYS, z, 3) };
+}
+
 /** Oblik fissürün y konumu: arkada T4 düzeyinden önde diyaframa iner. */
 export function obliqueY(z: number): number {
   return 74 - (z - 358) * 0.7;

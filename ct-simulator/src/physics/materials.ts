@@ -225,7 +225,7 @@ export const TISSUES = {
   bile: T('bile', 'Safra', { water: 1.012 }),
   urine: T('urine', 'İdrar', { water: 1.01 }),
   bowelFluid: T('bowelFluid', 'Barsak içeriği (sıvı)', { water: 1.02 }),
-  feces: T('feces', 'Fekal içerik', { water: 0.55, adipose: 0.3, muscle: 0.07 }),
+  feces: T('feces', 'Fekal içerik', { water: 0.72, adipose: 0.16, muscle: 0.13 }),
   softTissue: T('softTissue', 'Yumuşak doku', { muscle: 1.035 }),
   muscle: T('muscle', 'Kas', { muscle: 1.052 }),
   blood: T('blood', 'Kan', { muscle: 1.05 }),

@@ -91,7 +91,7 @@ export function greatVessels(cfg: PhantomConfig): Structure[] {
         [s * 66, -24, 1000, 5.5],
         [s * 72, -4, 1150, 5],
         [s * 76, 22, 1280, 4.5],
-      ]), props('blood', { comp: 'vein' })),
+      ]), props('blood', { comp: 'legVein' })),
     );
   }
   // Arkus dalları

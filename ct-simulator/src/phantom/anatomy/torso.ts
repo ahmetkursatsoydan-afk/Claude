@@ -7,7 +7,7 @@ import type { TubePt } from '../primitives';
 import type { PhantomConfig } from '../types';
 import { TABLE_TOP_Y } from '../types';
 import { bump, clamp, cone, elli, elli2, fieldGrid, hyp, pathNear, pchip, readField, smax, smin, smooth, sup } from '../sdf';
-import { HABITUS_FAT, TORSO_Z0, TORSO_Z1, VERTEBRAE, spineY, torsoAt, vert } from './common';
+import { HABITUS_FAT, THIGH_KEYS, TORSO_Z0, TORSO_Z1, VERTEBRAE, legAt, spineY, torsoAt, vert } from './common';
 import { HEART_Z0, HEART_Z1, chambers, epicardium, heartFar, heartSlice, KG } from './heartShape';
 
 /** Gövde ızgarası; orta sütun MID (x = 0) */
@@ -62,6 +62,8 @@ function fascia(z: number, arms: Arms): (ax: number, y: number) => number {
   const groove = 4 * smooth(318, 350, z) * (1 - smooth(770, 820, z)), para = 2.6 * smooth(480, 600, z) * (1 - smooth(740, 800, z));
   const lat = 5 * bump(z, 384, 40);
   const sh = z > 268 && z < 372 ? shoulder(arms) : null;
+  // uyluk kökleri gövdeyle kaynaşır
+  const lg = z > 876 ? legAt(Math.max(THIGH_KEYS[0][0], z))! : null, lr = lg ? lg.r - 18 - 30 * (1 - smooth(876, 904, z)) : 0;
   return (ax, y) => {
     const dy = y - m.cy;
     let d = sup(ax, dy, m.rx, m.ry, dy > 0 ? nB : nF);
@@ -71,6 +73,7 @@ function fascia(z: number, arms: Arms): (ax: number, y: number) => number {
       if (ax > 96) d -= lat * smooth(96, 132, ax) * bump(dy, 26, 36);
     }
     if (sh) d = smin(d, sh(ax, y, z), 18);
+    if (lg) d = smin(d, hyp(ax - lg.cx, y - lg.cy) - lr, 16);
     return d;
   };
 }
@@ -111,9 +114,11 @@ const CAGE = pchip([
   [650, 107, -54, 79, 10],
   [700, 109, -55, 77, 10],
   [760, 112, -58, 80, 10],
-  [820, 108, -58, 92, 12],
-  [880, 92, -50, 100, 20],
-  [925, 60, -30, 90, 28],
+  [790, 103, -58, 85, 11],
+  [820, 80, -57, 90, 14],
+  [850, 62, -54, 94, 18],
+  [880, 54, -48, 97, 22],
+  [925, 38, -26, 88, 28],
 ]);
 /** Arka iç oluk: omurganın yanında iç yüz öne gelir [z, derinlik, x0, x1] */
 const GUTTER = pchip([
@@ -441,8 +446,16 @@ export function skinField(s: TorsoSlice, habitus: PhantomConfig['habitus'], dy: 
   const k = HABITUS_FAT[habitus], L = torsoAt(clamp(s.z, TORSO_Z0, TORSO_Z1), 1)!.muscle;
   const fa = FAT(s.z, 1), fl = FAT(s.z, 2), fp = FAT(s.z, 3);
   const back = TABLE_TOP_Y + 2 - dy;
+  // kalça yarığı: iki kalçanın derisi orta hatta birbirine yaslanır
+  const depth = 40 * smooth(852, 912, s.z), yTop = L.cy + L.ry + fp * k + 2 - depth;
   return half((ax, y, i) => {
-    const d = s.f[i];
+    let d = s.f[i];
+    if (depth > 1 && ax < 24) {
+      const c = y > yTop ? ax - 0.5 - 0.12 * (y - yTop) : hyp(ax, y - yTop) - 0.5;
+      const nx = ax / L.rx / L.rx, ny = (y - L.cy) / L.ry / L.ry, q = nx * nx + ny * ny + 1e-9, wy = (ny * ny) / q;
+      d = smax(d - ((fl * (1 - wy) + (ny < 0 ? fa : fp) * wy) * k + 2), y - back, 7);
+      return smax(d, -c, 5);
+    }
     if (d > 70 || d < -20) return d;
     const nx = ax / L.rx / L.rx, ny = (y - L.cy) / L.ry / L.ry, q = nx * nx + ny * ny + 1e-9;
     const wy = (ny * ny) / q;
