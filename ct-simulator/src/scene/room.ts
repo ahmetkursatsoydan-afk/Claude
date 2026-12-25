@@ -284,8 +284,11 @@ export function buildRoom(): RoomParts {
 /** Pencerenin arkasındaki kumanda odası */
 function controlRoom(g: THREE.Group) {
   const x = ROOM.x0, wz = WIN.z;
-  const box = new THREE.Mesh(new THREE.BoxGeometry(2.4, ROOM.h, 4.2), new THREE.MeshStandardMaterial({ color: '#5a676c', roughness: 0.9, side: THREE.BackSide, emissive: '#1c262b', emissiveIntensity: 0.5 }));
-  box.position.set(x - 1.21, ROOM.h / 2, wz);
+  const bg = new THREE.BoxGeometry(2.4, ROOM.h, 4.2), bm = new THREE.MeshStandardMaterial({ color: '#5a676c', roughness: 0.9, side: THREE.BackSide, emissive: '#1c262b', emissiveIntensity: 0.5 });
+  // odaya bakan yüz açık (pencereden iki yönde de görülebilsin)
+  bg.groups.shift();
+  const box = new THREE.Mesh(bg, Array(6).fill(bm));
+  box.position.set(x - 1.28, ROOM.h / 2, wz);
   g.add(box);
   const l = new THREE.PointLight('#bcd3e6', 1.6, 4, 1.8);
   l.position.set(x - 1.2, 2.5, wz);

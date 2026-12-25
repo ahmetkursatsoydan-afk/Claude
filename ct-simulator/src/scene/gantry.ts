@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DETECTOR_R, FAN_HALF_ANGLE, GANTRY_FRONT_Z, H_ISO, SOURCE_R } from './dims';
 import { detectorTexture, screenTexture } from './textures';
 import { withLasers } from './lasers';
@@ -40,6 +41,12 @@ function rrect(w: number, h: number, r: number, cx = 0, cy = 0): THREE.Shape {
   s.absarc(x0 + r, y0 + r, r, Math.PI, 1.5 * Math.PI, false);
   return s;
 }
+/** Daire biçimli delik: uç noktası yinelenmez, pahta çentik oluşmaz. */
+function ring(r: number, n = 128): THREE.Path {
+  const p = new THREE.Path();
+  p.setFromPoints(Array.from({ length: n }, (_, i) => new THREE.Vector2(Math.cos((-i / n) * 2 * Math.PI) * r, H_ISO + Math.sin((-i / n) * 2 * Math.PI) * r)));
+  return p;
+}
 const rbox = (w: number, h: number, d: number, r = 0.012, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 
 /** Alt kısımlarda ortam karartması (zemine yakınlık) */
@@ -72,10 +79,8 @@ export function buildGantry(): GantryParts {
   const F = GANTRY_FRONT_Z, bev = 0.085, R_FLARE = 0.69;
   const shell = (depth: number) => {
     const s = rrect(W - 2 * bev, H - 2 * bev, 0.4, 0, CY);
-    const h = new THREE.Path();
-    h.absarc(0, H_ISO, R_FLARE + bev, 0, Math.PI * 2, true);
-    s.holes.push(h);
-    return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 9, curveSegments: 48 });
+    s.holes.push(ring(R_FLARE + bev));
+    return toCreasedNormals(new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 10, curveSegments: 40 }), 0.55);
   };
   const halfDepth = F - 0.006;
   const front = add(covers, shell(halfDepth - bev), white);
@@ -83,14 +88,9 @@ export function buildGantry(): GantryParts {
   const rear = add(covers, shell(halfDepth - bev), white);
   rear.geometry.translate(0, 0, 0.006);
   rear.rotation.y = Math.PI;
-  const belt = add(covers, new THREE.ExtrudeGeometry(rrect(W - 0.02, H - 0.02, 0.475, 0, CY), { depth: 0.03, bevelEnabled: false, curveSegments: 40 }), seam, 0, 0, -0.015);
-  // kuşak halkanın içini kapatmasın
-  (belt.geometry as THREE.BufferGeometry).dispose();
   const bs = rrect(W - 0.02, H - 0.02, 0.475, 0, CY);
-  const bh = new THREE.Path();
-  bh.absarc(0, H_ISO, R_FLARE + 0.03, 0, Math.PI * 2, true);
-  bs.holes.push(bh);
-  belt.geometry = new THREE.ExtrudeGeometry(bs, { depth: 0.03, bevelEnabled: false, curveSegments: 40 });
+  bs.holes.push(ring(R_FLARE + 0.03));
+  add(covers, new THREE.ExtrudeGeometry(bs, { depth: 0.03, bevelEnabled: false, curveSegments: 40 }), seam, 0, 0, -0.015);
 
   // huni: ön yüzden açıklığa yumuşak iniş
   const flare = (s: number) => {

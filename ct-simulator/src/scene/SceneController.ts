@@ -27,7 +27,17 @@ const PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [nu
   hizala: { pos: [2.25, 1.42, 1.95], target: [0, 0.93, 0.78] },
   isin: { pos: [1.8, 1.62, 2.9], target: [0, 0.98, 0.15] },
 };
-const ENV = 0.62, KEY = 15, FILL = 5;
+
+/** AgX eğrisi + hafif karşıtlık ve doygunluk: ten doğal kalır, oda soluk görünmez. */
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+  vec3 d = pow( AgXToneMapping( color ), vec3( 1.0 / 2.2 ) );
+  d = mix( d, d * d * ( 3.0 - 2.0 * d ), 0.42 );
+  d = mix( vec3( dot( d, vec3( 0.2126, 0.7152, 0.0722 ) ) ), d, 1.2 );
+  return pow( clamp( d, 0.0, 1.0 ), vec3( 2.2 ) );
+}`,
+);
 
 export class SceneController {
   readonly renderer: THREE.WebGLRenderer;
@@ -52,6 +62,8 @@ export class SceneController {
   private key: THREE.SpotLight;
   private fill: THREE.SpotLight;
   private dim = 1;
+  /** ışık dengesi: ortam, ana ışık, dolgu */
+  light = { env: 0.74, key: 12, fill: 4 };
   private drawn = '';
   private shadowKey = '';
   private fade: HTMLCanvasElement;
@@ -68,8 +80,8 @@ export class SceneController {
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
+    this.renderer.toneMapping = THREE.CustomToneMapping;
+    this.renderer.toneMappingExposure = 1.3;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -91,7 +103,7 @@ export class SceneController {
 
     const pm = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pm.fromScene(buildEnvironment(), 0.02).texture;
-    this.scene.environmentIntensity = ENV;
+    this.scene.environmentIntensity = this.light.env;
     this.scene.background = new THREE.Color('#8d9694');
 
     // doğrudan ışık: masanın üstündeki panelden yumuşak gölge
@@ -110,8 +122,8 @@ export class SceneController {
       this.scene.add(l, l.target);
       return l;
     };
-    this.key = spot('#fff4e6', KEY, [0.95, 2.86, 2.3], [0, 0.6, 0.95], 0.8, 2048, 11);
-    this.fill = spot('#e6f0fa', FILL, [-1.8, 2.86, 0.9], [0.2, 0.5, 1.2], 0.9, 1024, 12);
+    this.key = spot('#fff4e6', this.light.key, [0.95, 2.86, 2.3], [0, 0.6, 0.95], 0.8, 2048, 11);
+    this.fill = spot('#e6f0fa', this.light.fill, [-1.8, 2.86, 0.9], [0.2, 0.5, 1.2], 0.9, 1024, 12);
 
     this.room = buildRoom();
     this.scene.add(this.room.group);
@@ -231,16 +243,16 @@ export class SceneController {
     this.gantry.fan.visible = on && this.showBeam;
     this.gantry.fanGlow.visible = on;
     this.gantry.fan.scale.z = m.beam === 'topogram' ? 0.004 : Math.max(0.01, m.beamWidth);
-    this.gantry.fanMat.uniforms.uA.value = m.beam === 'topogram' ? 0.62 : 0.36;
+    this.gantry.fanMat.uniforms.uA.value = m.beam === 'topogram' ? 0.8 : 0.62;
     this.gantry.detGlow.opacity = on ? 0.8 : 0;
     const cut = m.cover === 'cutaway';
     this.gantry.setCutaway(cut);
     // ışınlama sırasında oda hafif kararır, ışın seçilir
     const want = on && cut ? 0.5 : cut ? 0.74 : 1;
     this.dim = Math.abs(want - this.dim) < 0.004 ? want : this.dim + (want - this.dim) * (1 - Math.exp(-dt * 3.2));
-    this.scene.environmentIntensity = ENV * this.dim;
-    this.key.intensity = KEY * this.dim;
-    this.fill.intensity = FILL * this.dim;
+    this.scene.environmentIntensity = this.light.env * this.dim;
+    this.key.intensity = this.light.key * this.dim;
+    this.fill.intensity = this.light.fill * this.dim;
     // LED
     const led = this.gantry.led;
     led.emissive.set(on ? '#ffb72e' : m.rotorSpeed > 0.05 ? '#53d28e' : '#58c7e6');

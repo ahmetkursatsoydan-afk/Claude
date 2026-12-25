@@ -80,11 +80,15 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
     if (up) {
       if (ax > 84) d = smax(d, sleeveEnd - z, 6);
       else d = smax(d, 262 - z, 5);
-    } else if (ax > 160) d = smax(d, z - sleeveEnd, 6);
+    } else {
+      if (ax > 160) d = smax(d, z - sleeveEnd, 6);
+      if (ax < 104) d = smax(d, 270 - z, 5);
+    }
     d = smax(d, z - gownEnd, 5);
-    return smax(d, y - (BED_Y - 1), 5);
+    // ensede kumaş minderden önce biter
+    return smax(d, y - (BED_Y - 1 - 26 * smooth(335, 280, z)), 5);
   };
-  const gown = surfaceNets(gownSdf, up ? [-228, -118, 176, 228, 130, gownEnd + 10] : [-272, -118, 252, 272, 130, gownEnd + 10], 6.2);
+  const gown = surfaceNets(gownSdf, up ? [-228, -118, 176, 228, 130, gownEnd + 10] : [-272, -118, 240, 272, 130, gownEnd + 10], 5.6);
 
   // çarpışma alanı: giyinik beden + minder + beşik kenarı
   const bed = (x: number, y: number, z: number) => Math.min(box(x, y, z, 0, BED_Y + 20, 1100, 211, 20, 985, 9), box(x, y, z, 0, 173, 1100, 225, 13, 985, 10));
