@@ -102,26 +102,22 @@ function derive(r: FormationResult, v: ArtifactVariant): VarData {
   const img = ir ? ir.snaps[ir.snaps.length - 1].img : r.fbpHU;
   const m = r.m, pix = r.pix, half = (m - 1) / 2, R = (m * pix) / 2;
   const err = new Float32Array(m * m);
-  let se = 0, cnt = 0;
   for (let j = 0; j < m; j++) {
     const y = (j - half) * pix;
     for (let i = 0; i < m; i++) {
       const x = (i - half) * pix;
       const k = j * m + i;
       if (x * x + y * y > R * R) continue;
-      const d = img[k] - r.truthHU[k];
-      err[k] = d;
-      if (r.truthHU[k] > -500) {
-        se += d * d;
-        cnt++;
-      }
+      err[k] = img[k] - r.truthHU[k];
     }
   }
   let noise = r.fbpNoise, rmse = r.fbpRmse, iters = 0;
   if (ir) {
     const last = ir.curve[ir.curve.length - 1];
-    if (last) noise = last.noise;
-    rmse = cnt ? Math.sqrt(se / cnt) : 0;
+    if (last) {
+      noise = last.noise;
+      rmse = last.rmse ?? rmse;
+    }
     iters = ir.snaps[ir.snaps.length - 1].iter;
   }
   return { r, img, err, isIR: !!ir, noise, rmse, iters };
@@ -422,7 +418,7 @@ function EntryBody({ entry, res, st }: { entry: ArtifactEntry; res: (FormationRe
                   />
                   <div className="fx-stats">
                     <StatChip label="σ gürültü" value={`${f1(d.noise)} HU`} />
-                    <StatChip label="RMSE" value={`${f1(d.rmse)} HU`} />
+                    <StatChip label="Hata (RMSE)" value={`${f1(d.rmse)} HU`} />
                     {entry.id === 'scatter' && <StatChip label="SPR" value={d.r.stats.spr.toFixed(2)} />}
                     {(entry.id === 'motion' || d.r.stats.motionMm > 0) && <StatChip label="Hareket" value={`${d.r.stats.motionMm.toFixed(1)} mm`} />}
                     {(entry.id === 'aliasing' || d.r.rgeo.nv !== d.r.geo.nv) && <StatChip label="Görünüm" value={d.r.rgeo.nv} />}

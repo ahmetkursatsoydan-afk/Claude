@@ -125,6 +125,114 @@ export function projectJoseph(
   }
 }
 
+/** Satır toplamları: P[j·(n+1)+k] = Σ a[j, 0…k) – mesafe güdümlü izdüşüm için. */
+function rowSums(a: Float32Array, n: number, j0: number, j1: number, ra: Int32Array, rb: Int32Array, P: Float64Array): void {
+  for (let j = j0; j <= j1; j++) {
+    if (ra[j] > rb[j]) continue;
+    const o = j * n, p = j * (n + 1);
+    let s = 0;
+    for (let x = ra[j], e = rb[j]; x <= e; x++) {
+      P[p + x] = s;
+      s += a[o + x];
+    }
+    P[p + rb[j] + 1] = s;
+  }
+}
+
+/** Bir görünüm: her satırda kanal sınırları arasında kalan kare piksellerin toplamı. */
+function projectRowsDD(a: Float32Array, P: Float64Array, n: number, j0: number, j1: number, ra: Int32Array, rb: Int32Array, pc: number, ps: number, ds: number, dx: number, acc: Float64Array, nb: number): void {
+  const du = ds / pc / dx, inv = 1 / du, tan = ps / pc;
+  // kanal sınırı b (0…nb) → piksel sınırı koordinatı (piksel k: [k, k+1))
+  const base = n / 2 - (nb / 2) * du;
+  for (let j = j0; j <= j1; j++) {
+    const e0 = ra[j], e1 = rb[j] + 1;
+    if (e0 >= e1) continue;
+    const u0 = base - (j - (n - 1) / 2) * tan;
+    const o = j * n, p = j * (n + 1), sum = P[p + e1];
+    let xa = (e0 - u0) * inv, xb = (e1 - u0) * inv;
+    if (xa > xb) { const t = xa; xa = xb; xb = t; }
+    // satırın içine düşen sınırlar
+    const ba = xa > 0 ? Math.ceil(xa) : 0, be = xb < nb ? Math.floor(xb) : nb;
+    if (ba > nb || be < 0) continue;
+    const lo = du > 0 ? 0 : sum, hi = sum - lo;
+    let prev = lo;
+    let u = u0 + ba * du;
+    // ilk sınırın solundaki kanal, dolu bölgenin başını görür (sınır dizinin dışındaysa görmez)
+    let b = ba;
+    if (b === 0 && b <= be) {
+      const k = Math.min(n - 1, u | 0);
+      prev = P[p + k] + a[o + k] * (u - k);
+      b++;
+      u += du;
+    }
+    for (; b <= be; b++) {
+      const k = u | 0;
+      const c = k >= e1 ? sum : P[p + k] + a[o + k] * (u - k);
+      acc[b - 1] += c - prev;
+      prev = c;
+      u += du;
+    }
+    if (be < nb && be >= ba - 1) acc[be] += hi - prev;
+  }
+}
+
+const ddScratch: { n: number; t: Float32Array; pa: Float64Array; pt: Float64Array } = { n: 0, t: new Float32Array(0), pa: new Float64Array(0), pt: new Float64Array(0) };
+
+/**
+ * Mesafe güdümlü (distance-driven, De Man & Basu 2004) ileri izdüşüm: pikseller kare, kanallar sonlu
+ * genişlikte. Kanal açıklığının ortalaması modelin içindedir; piksel ≤ kanal aralığı olduğunda
+ * Joseph'in atladığı sütunlardan doğan ince çizgi deseni oluşmaz. İteratif rekonun sistem modeli.
+ */
+export function projectDD(img: Float32Array, n: number, dx: number, bb: BBox, geo: ProjGeom, out: Float32Array, views: number[]): void {
+  const { nv, nb, ds } = geo;
+  const { cos, sin } = viewAngles(nv);
+  const i0 = Math.max(0, bb.i0), i1 = Math.min(n - 1, bb.i1), j0 = Math.max(0, bb.j0), j1 = Math.min(n - 1, bb.j1);
+  if (i1 < i0 || j1 < j0) {
+    for (const v of views) out.fill(0, v * nb, (v + 1) * nb);
+    return;
+  }
+  const S = ddScratch;
+  if (S.n !== n) {
+    S.n = n;
+    S.t = new Float32Array(n * n);
+    S.pa = new Float64Array(n * (n + 1));
+    S.pt = new Float64Array(n * (n + 1));
+  }
+  const ra = new Int32Array(n), rb = new Int32Array(n), ta = new Int32Array(n), tb = new Int32Array(n);
+  let flat = false, steep = false;
+  for (const v of views) if (Math.abs(cos[v]) >= Math.abs(sin[v])) flat = true; else steep = true;
+  if (flat) {
+    rowExtents(img, n, j0, j1, i0, i1, ra, rb);
+    rowSums(img, n, j0, j1, ra, rb, S.pa);
+  }
+  if (steep) {
+    const B = 32;
+    for (let jj = j0; jj <= j1; jj += B)
+      for (let ii = i0; ii <= i1; ii += B) {
+        const je = Math.min(j1, jj + B - 1), ie = Math.min(i1, ii + B - 1);
+        for (let j = jj; j <= je; j++) for (let i = ii, k = j * n + ii; i <= ie; i++, k++) S.t[i * n + j] = img[k];
+      }
+    rowExtents(S.t, n, i0, i1, j0, j1, ta, tb);
+    rowSums(S.t, n, i0, i1, ta, tb, S.pt);
+  }
+  const acc = new Float64Array(nb + 1);
+  for (const v of views) {
+    acc.fill(0);
+    const cc = cos[v], ss = sin[v];
+    let p: number;
+    if (Math.abs(cc) >= Math.abs(ss)) {
+      projectRowsDD(img, S.pa, n, j0, j1, ra, rb, cc, ss, ds, dx, acc, nb);
+      p = cc;
+    } else {
+      projectRowsDD(S.t, S.pt, n, i0, i1, ta, tb, ss, cc, ds, dx, acc, nb);
+      p = ss;
+    }
+    // satır içi yol (cm) / kanalın satırda kapladığı piksel sayısı: (0,1·dx/|p|) / (ds/(p·dx))
+    const k = ((0.1 * dx * dx) / ds) * Math.sign(p), o = v * nb;
+    for (let b = 0; b < nb; b++) out[o + b] = acc[b] * k;
+  }
+}
+
 export interface ReconGrid {
   m: number; // matris
   pix: number; // mm

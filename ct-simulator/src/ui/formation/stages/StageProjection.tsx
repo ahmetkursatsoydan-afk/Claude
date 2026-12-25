@@ -180,7 +180,7 @@ export function StageProjection() {
     <>
       <div className="fx-ctrl">
         <span className="lab">Gantri açısı θ</span>
-        <div style={{ flex: '1 1 260px', minWidth: 200, maxWidth: 400 }}>
+        <div style={{ flex: '1 1 380px', minWidth: 200, maxWidth: 560 }}>
           <StepPlayer count={nv} index={vv} onChange={onView} fps={20} label={`θ = ${deg.toFixed(1)}° (görünüm ${vv + 1}/${nv})`} />
         </div>
         <span className="lab">Işın s</span>

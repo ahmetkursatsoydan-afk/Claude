@@ -7,6 +7,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useApp } from '../../../state/store';
 import { Seg } from '../../controls';
+import { rmseIn, softTissueMask } from '../../../sim/metrics';
 import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, StepPlayer, wl, pixToMm, Notes } from '../common';
 
 type Mode = 'even' | 'seq';
@@ -44,20 +45,6 @@ function diffImg(a: Float32Array, b: Float32Array): Float32Array {
   return out;
 }
 
-/** RMSE (HU), yalnız SFOV içinde ve gerçek > −500 HU (hava/dış ortam hariç) – motorun fbpRmse tanımıyla aynı. */
-function rmse(img: Float32Array, truth: Float32Array): number {
-  let se = 0, n = 0;
-  for (let i = 0; i < img.length; i++) {
-    const t = truth[i];
-    if (t > -500) {
-      const d = img[i] - t;
-      se += d * d;
-      n++;
-    }
-  }
-  return n ? Math.sqrt(se / n) : 0;
-}
-
 export function StageFbp() {
   const { main, status } = useFormation();
   const [mode, setMode] = useState<Mode>('even');
@@ -78,7 +65,8 @@ export function StageFbp() {
 
   const finalErr = useMemo(() => (main ? diffImg(main.fbpHU, main.truthHU) : null), [main]);
   const curErr = useMemo(() => (main && cur && errT === 'current' ? diffImg(cur, main.truthHU) : null), [main, cur, errT]);
-  const curRmse = useMemo(() => (main && cur ? rmse(cur, main.truthHU) : 0), [main, cur]);
+  const soft = useMemo(() => (main ? softTissueMask(main.truthHU, main.m) : null), [main]);
+  const curRmse = useMemo(() => (main && cur && soft ? rmseIn(cur, main.truthHU, soft) : 0), [main, cur, soft]);
 
   if (!main) return <NeedData status={status} />;
   const { m, pix } = main;
@@ -147,9 +135,9 @@ export function StageFbp() {
 
       <div className="fx-stats">
         <StatChip label="Gürültü σ (son FBP)" value={`${main.fbpNoise.toFixed(1)} HU`} tone="a" />
-        <StatChip label="RMSE vs gerçek (son FBP)" value={`${main.fbpRmse.toFixed(1)} HU`} tone="b" />
+        <StatChip label="Gerçeğe hata (RMSE, son FBP)" value={`${main.fbpRmse.toFixed(1)} HU`} tone="b" />
         <StatChip label="Görünüm sayısı" value={`${nvR} / 180°`} />
-        {set && <StatChip label="Bu adımda RMSE" value={`${curRmse.toFixed(0)} HU`} tone={curRmse > main.fbpRmse * 1.5 ? 'warn' : 'ok'} />}
+        {set && <StatChip label="Bu adımda hata" value={`${curRmse.toFixed(0)} HU`} tone={curRmse > main.fbpRmse * 1.5 ? 'warn' : 'ok'} />}
       </div>
 
       <Figure cols={3}>
@@ -224,7 +212,7 @@ export function StageFbp() {
             <>Eşit aralıklı modda 1–8 görünümle başlayın: her açının izi tek tek seçilir. Görünüm arttıkça çizgiler incelir ve birbirini iptal eder; ~{Math.min(nvR, 120)} görünümde görüntü neredeyse son hâline ulaşır.</>,
             <>Ardışık modda ilk adımlarda (≈ 11–45°) görüntü yalnızca bazı yönlerde keskindir; 180°’ye ulaşıldığında eksik yön kalmaz. (Gerçek tarayıcılar yelpaze ışınla 180° + yelpaze açısı kadar veri toplar.)</>,
             <>Hata haritasında üç bileşen görürsünüz: rastgele gürültü (benekli doku), kalan artefaktlar (çizgiler, sertleşme gölgeleri) ve kenarlarda çözünürlük farkı (bulanıklık nedeniyle kenar boyunca pozitif–negatif çift).</>,
-            <>Bu hata haritası yalnızca simülasyonda mümkündür: gerçek hastada “gerçek” görüntü bilinmez. RMSE, hava dışındaki (gerçek &gt; −500 HU) pikseller üzerinden hesaplanır.</>,
+            <>Bu hata haritası yalnızca simülasyonda mümkündür: gerçek hastada “gerçek” görüntü bilinmez. Hata (RMSE), vücudun yumuşak dokusundaki (−200 … +200 HU) pikseller üzerinden hesaplanır; masa, hava ve kemik dışarıda bırakılır.</>,
             <>Kernel’i (üst çubuk) kemik yapın: σ artar, kenar hataları azalır – çözünürlük/gürültü dengesi.</>,
           ]}
         />

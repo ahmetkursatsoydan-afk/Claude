@@ -78,6 +78,7 @@
 .fx-stat.warn .v { color: var(--warn); }
 
 .fx-player { display: flex; align-items: center; gap: 8px; }
+.fx-player .btn { min-width: 84px; }
 .fx-player input[type='range'] { flex: 1; accent-color: var(--accent); min-width: 0; }
 .fx-player .lbl { font: 12px var(--mono); color: var(--text); min-width: 0; white-space: nowrap; }
 
@@ -112,6 +113,8 @@
   .fx-steps-note { display: none; }
   .fx-main { padding: 10px 16px 0; }
   .fx-fig.c2, .fx-fig.c3, .fx-fig.c4 { grid-template-columns: minmax(0, 1fr); }
+  .fx-player { flex-wrap: wrap; }
+  .fx-player .lbl { flex-basis: 100%; }
   .fx-ctrl > .seg, .sit-player-opts > .seg { flex: 1 1 100%; }
   .fx-ctrl > .seg button, .sit-player-opts > .seg button { padding: 5px 4px; }
   /* zincirin yalnızca bu aşamaya ait halkası */

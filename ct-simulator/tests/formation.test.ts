@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { eduPhantom } from '../src/phantom/testPhantoms';
 import { computeFormation } from '../src/sim/formation';
 import { DEFAULT_ITER } from '../src/sim/iterative';
+import { bodyMask, softTissueMask } from '../src/sim/metrics';
+import { projectDD, projectJoseph } from '../src/sim/projector';
 import type { SliceRequest } from '../src/sim/protocol';
 
 const req: SliceRequest = {
@@ -96,12 +98,51 @@ describe('istatistiksel iteratif rekonstrüksiyon', () => {
     const c = ir.curve;
     expect(c[c.length - 1].data).toBeLessThan(c[0].data);
     expect(c[c.length - 1].noise).toBeLessThan(0.8 * r.fbpNoise);
-    expect(c[c.length - 1].rmse!).toBeLessThan(2 * r.fbpRmse + 10);
+    // düzeltilmiş görüntü gerçeğe FBP'den yakın; başlangıç FBP'nin kendisi
+    expect(Math.abs(c[0].rmse! - r.fbpRmse)).toBeLessThan(1);
+    expect(c[c.length - 1].rmse!).toBeLessThan(r.fbpRmse);
   });
   it('boş görüntüden başlayınca görüntü oluşur', () => {
     const r = computeFormation(model, { req, m: 160, iterative: { ...DEFAULT_ITER, init: 'zero', momentum: true, iters: 4, subsets: 12 } });
     const c = r.iter!.curve;
     expect(c[0].rmse!).toBeGreaterThan(500);
     expect(c[c.length - 1].rmse!).toBeLessThan(150);
+  });
+});
+
+describe('ölçüler ve sistem modeli', () => {
+  it('hata maskesi yalnızca vücudun yumuşak dokusu: masa, hava ve kemik dışarıda', () => {
+    const m = 40, t = new Float32Array(m * m).fill(-1000);
+    for (let j = 8; j < 28; j++) for (let i = 8; i < 32; i++) t[j * m + i] = 40;
+    for (let j = 14; j < 18; j++) for (let i = 14; i < 18; i++) t[j * m + i] = 900; // kemik
+    for (let i = 2; i < 38; i++) t[34 * m + i] = 50; // masa
+    const b = bodyMask(t, m), s = softTissueMask(t, m);
+    expect(b.reduce((a, v) => a + v, 0)).toBe(20 * 24);
+    expect(s.reduce((a, v) => a + v, 0)).toBe(20 * 24 - 16);
+    expect(b[34 * m + 20]).toBe(0);
+  });
+  it('mesafe güdümlü izdüşüm toplam zayıflatmayı her açıda korur ve Joseph ile uyuşur', () => {
+    const n = 200, dx = 2, geo = { nv: 24, nb: 460, ds: 0.9 };
+    const a = new Float32Array(n * n);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const x = (i - 99.5) * dx - 25, y = (j - 99.5) * dx + 14;
+        if ((x / 110) ** 2 + (y / 70) ** 2 < 1) a[j * n + i] = 0.2;
+      }
+    const mass = a.reduce((s, v) => s + v, 0) * dx * dx * 0.1;
+    const bb = { i0: 0, i1: n - 1, j0: 0, j1: n - 1 };
+    const views = Array.from({ length: geo.nv }, (_, v) => v);
+    const A = new Float32Array(geo.nv * geo.nb), B = new Float32Array(geo.nv * geo.nb);
+    projectDD(a, n, dx, bb, geo, A, views);
+    projectJoseph([a], n, dx, bb, geo, [B]);
+    for (const v of views) {
+      let s = 0, d = 0;
+      for (let b = 0; b < geo.nb; b++) {
+        s += A[v * geo.nb + b] * geo.ds;
+        d += Math.abs(A[v * geo.nb + b] - B[v * geo.nb + b]) * geo.ds;
+      }
+      expect(Math.abs(s / mass - 1)).toBeLessThan(1e-4);
+      expect(d / mass).toBeLessThan(0.01);
+    }
   });
 });

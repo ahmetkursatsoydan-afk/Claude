@@ -6,11 +6,11 @@
 import type { PhantomModel } from '../phantom/raster';
 import { computeSlice, type Accel, type SliceCapture } from './slice';
 import { backproject, type ProjGeom, type ReconGrid } from './projector';
-import { estimateNoise } from './ir';
+import { noiseSigma, rmseIn, softTissueMask } from './metrics';
 import { applyBhc, transmissionE } from './poly';
 import { channelMassAtten } from '../physics/materials';
 import { SFOV_MM, type SliceRequest, type SliceStats } from './protocol';
-import { iterativeRecon, type IterOptions, type IterResult } from './iterative';
+import { iterativeRecon, OVER, type IterOptions, type IterResult } from './iterative';
 
 export interface FormationRequest {
   req: SliceRequest;
@@ -170,15 +170,9 @@ export function computeFormation(model: PhantomModel, fr: FormationRequest, acce
   backproject(cap.p!, rgeo, rg, bpRaw);
   for (let i = 0; i < N; i++) if (!inS[i]) bpRaw[i] = 0;
 
-  const fbpNoise = estimateNoise(fbpHU, m);
-  let se = 0, cnt = 0;
-  for (let i = 0; i < N; i++)
-    if (inS[i] && truthHU[i] > -500) {
-      const d = fbpHU[i] - truthHU[i];
-      se += d * d;
-      cnt++;
-    }
-  const fbpRmse = cnt ? Math.sqrt(se / cnt) : 0;
+  const soft = softTissueMask(truthHU, m);
+  const fbpNoise = noiseSigma(fbpHU, truthHU, soft, m);
+  const fbpRmse = rmseIn(fbpHU, truthHU, soft);
 
   // --- ışın sertleşmesi eğrileri (merkez grup)
   const g0 = poly.groups[0];
@@ -256,7 +250,16 @@ export function computeFormation(model: PhantomModel, fr: FormationRequest, acce
 
   // --- tam istatistiksel iteratif rekonstrüksiyon
   if (fr.iterative) {
-    out.iter = iterativeRecon(cap.p!, cap.w!, rgeo, rg, muRef, fr.iterative, fbpHU, truthHU, undefined, cap.blurBins ?? 0);
+    // iç ızgaranın başlangıcı: aynı filtrelenmiş sinogramdan ince FBP
+    let fine: Float32Array | null = null;
+    if (fr.iterative.init === 'fbp') {
+      const rf: ReconGrid = { m: m * OVER, pix: pix / OVER, cx: 0, cy: 0 };
+      fine = new Float32Array(rf.m * rf.m);
+      if (accel) accel.backproject(cap.q!, rgeo, rf, fine);
+      else backproject(cap.q!, rgeo, rf, fine);
+      for (let i = 0; i < fine.length; i++) fine[i] = toHU(fine[i]);
+    }
+    out.iter = iterativeRecon(cap.p!, cap.w!, rgeo, rg, muRef, fr.iterative, fbpHU, truthHU, undefined, cap.blurBins ?? 0, fine);
   }
   out.ms = performance.now() - t0;
   return out;

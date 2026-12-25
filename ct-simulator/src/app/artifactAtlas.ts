@@ -65,7 +65,7 @@ export const ARTIFACTS: ArtifactEntry[] = [
     variants: [
       { label: '300 mAs', role: 'ideal', src: { mAs: 300 } },
       { label: '25 mAs (FBP)', role: 'artifact', src: { mAs: 25 } },
-      { label: '25 mAs + iteratif rekon', role: 'fix', src: { mAs: 25 }, iterative: { init: 'fbp', iters: 6, beta: 0.04 } },
+      { label: '25 mAs + iteratif rekon', role: 'fix', src: { mAs: 25 }, iterative: { init: 'fbp', iters: 6, beta: 0.04, deltaHU: 12 } },
     ],
     window: { ww: 400, wl: 40 },
     profileY: -20,
@@ -83,7 +83,7 @@ export const ARTIFACTS: ArtifactEntry[] = [
     variants: [
       { label: 'Kollar yukarıda', role: 'ideal', cfg: { arms: 'up' } },
       { label: 'Kollar yanlarda (FBP)', role: 'artifact', cfg: { arms: 'down' } },
-      { label: 'Kollar yanlarda + PWLS iteratif', role: 'fix', cfg: { arms: 'down' }, iterative: { init: 'fbp', iters: 6, beta: 0.04 } },
+      { label: 'Kollar yanlarda + PWLS iteratif', role: 'fix', cfg: { arms: 'down' }, iterative: { init: 'fbp', iters: 6, beta: 0.04, deltaHU: 12 } },
     ],
     window: { ww: 400, wl: 40 },
     profileY: -40,

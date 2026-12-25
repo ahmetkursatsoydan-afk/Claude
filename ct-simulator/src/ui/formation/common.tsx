@@ -383,9 +383,9 @@ export function StepPlayer({ count, index, onChange, label, fps = 2.5 }: { count
           setPlay(!play);
         }}
       >
-        {play ? '❚❚' : '▶'}
+        {play ? '❚❚ Durdur' : '▶ Oynat'}
       </button>
-      <input type="range" min={0} max={Math.max(0, count - 1)} value={index} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" aria-label="Adım" min={0} max={Math.max(0, count - 1)} value={index} onChange={(e) => onChange(Number(e.target.value))} />
       <span className="lbl">{label}</span>
     </div>
   );

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useApp } from '../../../state/store';
 import { runIterative } from '../../../app/formation';
-import type { IterOptions } from '../../../sim/iterative';
+import { OVER, type IterOptions } from '../../../sim/iterative';
 import { LineChart, type ChartSeries } from '../../physics/LineChart';
 import { Seg, Slider, Toggle } from '../../controls';
 import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, StepPlayer, autoWindow, useFormation, wl, Notes } from '../common';
@@ -148,8 +148,8 @@ export function StageIterative() {
   const [idx, setIdx] = useState(0);
   const [autoOverride, setAutoOverride] = useState<boolean | null>(null);
   const [fixedRes, setFixedRes] = useState(true);
-  const [zoom, setZoom] = useState(false);
-  const [cmpWin, setCmpWin] = useState<'soft' | 'narrow'>('soft');
+  const [zoom, setZoom] = useState(true);
+  const [cmpWin, setCmpWin] = useState<'soft' | 'narrow'>('narrow');
   const [loopSel, setLoopSel] = useState(1);
 
   // yeni sonuç gelince oynatıcıyı başa al
@@ -239,7 +239,7 @@ export function StageIterative() {
         </button>
         <span className={'sit-status' + (running ? ' running' : iterStatus === 'error' ? ' error' : '')}>
           {running
-            ? 'Hesaplanıyor (~10 s)…'
+            ? 'Hesaplanıyor (~6 s)…'
             : iterStatus === 'error'
               ? 'Hesaplama hatası – yeniden deneyin.'
               : ir
@@ -270,7 +270,7 @@ export function StageIterative() {
         {controls}
         <div className="fx-need">
           {running ? (
-            'İteratif rekonstrüksiyon hesaplanıyor (~10 s)… Ana aşamalar hazır; bu hesap arka planda sürüyor.'
+            'İteratif rekonstrüksiyon hesaplanıyor (~6 s)… Ana aşamalar hazır; bu hesap arka planda sürüyor.'
           ) : (
             <>
               {iterStatus === 'error' ? 'İteratif hesaplama başarısız oldu.' : 'İteratif rekonstrüksiyon henüz hesaplanmadı.'}{' '}
@@ -312,6 +312,8 @@ export function StageIterative() {
     { name: 'IR RMSE', color: SERIES[2], pts: charts.rmsePts },
     { name: 'FBP RMSE', color: SERIES[1], pts: flat(fbpRm), dash: true, width: 1.5 },
   ];
+  /** FBP çizgisi üst kenara yapışmasın */
+  const top = (ss: ChartSeries[]) => 1.15 * Math.max(...ss.flatMap((q) => q.pts.map((t) => t[1]).filter((v) => isFinite(v))));
   const curAt = ir.curve.reduce((b, p) => (Math.abs(p.iter - snap.iter) < Math.abs(b.iter - snap.iter) ? p : b), ir.curve[0]);
 
   const cv = (full: Float32Array, key: 'fbp' | 'ir' | 'truth' | 'diff') => (crops ? crops[key] : { d: full, n: m });
@@ -381,7 +383,7 @@ export function StageIterative() {
         <StatChip label="Veri terimi" value={curAt.data.toExponential(2)} tone="a" />
         <StatChip label="Ceza β·R" value={curAt.penalty > 0 ? curAt.penalty.toExponential(2) : '0'} />
         <StatChip label="Gürültü σ" value={`${curAt.noise.toFixed(1)} HU`} />
-        <StatChip label="RMSE (gerçeğe)" value={curAt.rmse != null ? `${curAt.rmse.toFixed(1)} HU` : '—'} />
+        <StatChip label="Gerçeğe hata (RMSE)" value={curAt.rmse != null ? `${curAt.rmse.toFixed(1)} HU` : '—'} />
       </div>
 
       <Figure cols={3}>
@@ -403,18 +405,18 @@ export function StageIterative() {
           <div className="fx-cap">Veri terimi ½Σw(Ax−y)² hızla düşer; ceza, görüntü düzgünleştikçe dengeye gelir.</div>
         </div>
         <div>
-          <LineChart height={200} series={noiseSeries} xLabel="iterasyon" yLabel="gürültü σ (HU)" xMin={0} xMax={charts.xMax} yMin={0} vlines={vl} />
+          <LineChart height={200} series={noiseSeries} xLabel="iterasyon" yLabel="gürültü σ (HU)" xMin={0} xMax={charts.xMax} yMin={0} yMax={top(noiseSeries)} vlines={vl} />
           <div className="fx-cap">Homojen yumuşak doku bölgelerinde ölçülen σ; kesikli çizgi: FBP.</div>
         </div>
         <div>
-          <LineChart height={200} series={rmseSeries} xLabel="iterasyon" yLabel="RMSE (HU)" xMin={0} xMax={charts.xMax} yMin={0} vlines={vl} />
-          <div className="fx-cap">Gerçek nesneye uzaklık (vücut içi); kesikli çizgi: FBP. Bu ölçü yalnızca simülasyonda bilinebilir.</div>
+          <LineChart height={200} series={rmseSeries} xLabel="iterasyon" yLabel="gerçeğe hata, RMSE (HU)" xMin={0} xMax={charts.xMax} yMin={0} yMax={top(rmseSeries)} vlines={vl} />
+          <div className="fx-cap">Yumuşak dokuda gerçeğe uzaklık; kesikli çizgi: FBP. Bu ölçü yalnızca simülasyonda bilinebilir.</div>
         </div>
       </Figure>
 
       <Explain title="Sonuç: FBP ve IR yan yana">
         <p>
-          Aynı ham veriden FBP ve {ir.opts.iters} iterasyonluk {ir.opts.weighted ? 'PWLS' : 'ağırlıksız'} IR (β = {ir.opts.beta.toPrecision(2)}, δ = {ir.opts.deltaHU} HU). Gürültü dokusunu görmek için dar pencereyi ve 2× yakınlaştırmayı deneyin.
+          Aynı ham veriden FBP ve {ir.opts.iters} iterasyonluk {ir.opts.weighted ? 'PWLS' : 'ağırlıksız'} IR (β = {ir.opts.beta.toPrecision(2)}, δ = {ir.opts.deltaHU} HU). Gürültünün dokusu seçilsin diye dar pencere ve 2× yakınlaştırma açıktır.
         </p>
       </Explain>
       <div className="sit-player-opts">
@@ -440,7 +442,6 @@ export function StageIterative() {
         <StatChip label="σ azalması" value={isFinite(sigRed) ? `${(sigRed * 100).toFixed(0)} %` : '—'} tone={sigRed > 0 ? 'ok' : 'warn'} />
         <StatChip label="FBP RMSE" value={`${fbpRm.toFixed(1)} HU`} tone="b" />
         <StatChip label="IR RMSE" value={irRmse != null ? `${irRmse.toFixed(1)} HU` : '—'} tone="a" />
-        <StatChip label="FBP σ’sı için IR dozu (σ ∝ 1/√doz)" value={isFinite(sigRed) && irNoise > 0 ? `≈ %${Math.round(100 * (irNoise / fbpSig) ** 2)}` : '—'} />
         <StatChip label="Hesap süresi" value={`${(ir.ms / 1000).toFixed(1)} s`} />
       </div>
 
@@ -466,7 +467,7 @@ export function StageIterative() {
             <>
               <b>β'yı artırın</b>: gürültü σ azalır, ama küçük, düşük kontrastlı yapılar bulanıklaşır ve doku “plastik” görünür; β'yı azaltınca görüntü FBP'ye benzer gürültülü hâle döner. δ küçüldükçe kenar koruması daha fazla küçük farka uzanır (daha “lekeli” görünüm).
             </>,
-            <>Gürültü σ ile RMSE aynı şey değildir: σ yalnızca homojen bölgelerdeki dalgalanmayı, RMSE ise kenar bulanıklığı dahil gerçeğe toplam uzaklığı ölçer. Aşırı düzenlileştirme σ'yı düşürürken RMSE'yi artırabilir.</>,
+            <>Gürültü σ ile RMSE aynı şey değildir: σ yalnızca düz bölgelerdeki dalgalanmayı, RMSE ise kenar bulanıklığı dahil gerçeğe toplam uzaklığı ölçer. β'yı ve δ'yı en sağa çekin: σ düşmeye devam eder, ama silinen ayrıntılar yüzünden RMSE yeniden yükselir.</>,
           ]}
         />
         <Explain title="Amaç fonksiyonu: veriye uy, ama gürültüye uyma">
@@ -491,7 +492,7 @@ export function StageIterative() {
             <b>Klinik aileler</b>: <i>hibrit IR</i> (ör. ASiR, iDose, SAFIRE, AIDR 3D) iterasyonları çoğunlukla sinogram ve/veya görüntü uzayında, tam ileri-geri izdüşüm döngüsü olmadan ya da az sayıda döngüyle yapar ve hızlıdır. <i>Model tabanlı IR</i> (ör. Veo, ADMIRE, FIRST) burada gösterildiği gibi tam sistem modeliyle ileri/geri izdüşüm döngüsü kurar.
           </p>
           <p className="sit-honest">
-            Not: Bu gösterim, küçültülmüş bir ızgarada ({m}², {iter.pix.toFixed(2)} mm piksel) tam istatistiksel bir IR'dir (PWLS, OS-SQS, Huber ceza). Eğitim amaçlı basitleştirilmiş bir simülasyondur; ticari algoritmaların ayrıntıları farklıdır. Ana simülatördeki “İteratif (hibrit)” seçeneği ise daha hızlı bir hibrit yaklaşım kullanır.
+            Not: Bu gösterim tam istatistiksel bir IR'dir (PWLS, OS-SQS, Huber ceza). Hesap {m * OVER}² ızgarada ({(iter.pix / OVER).toFixed(2)} mm piksel) yapılır, ekranda {m}² ortalaması görünür: kaba piksellerle hesaplansaydı keskin kenarlarda parlak ve koyu taşmalar oluşurdu. Eğitim amaçlı basitleştirilmiş bir simülasyondur; ticari algoritmaların ayrıntıları farklıdır. Ana simülatördeki “İteratif (hibrit)” seçeneği ise daha hızlı bir hibrit yaklaşım kullanır.
           </p>
         </Explain>
       </Notes>
