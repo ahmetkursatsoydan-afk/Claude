@@ -64,12 +64,14 @@ export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: n
   const slack = 0.982, rot = 0.018;
   for (let j = 0; j < Jc; j++)
     for (let i = 0; i < Ic; i++) {
-      const a = (i - (Ic - 1) / 2) * S * slack + 9, b = j * S * slack, k = 3 * (j * Ic + i);
+      // ayakların olduğu yerde kumaş boldur (çadır gibi yükselmesi için)
+      const b0 = j * S * slack, zf = o.z0 + b0 - 1640, b = b0 - (zf > 0 ? 0.42 * Math.min(zf, 330) : 0);
+      const a = (i - (Ic - 1) / 2) * S * slack + 9, k = 3 * (j * Ic + i);
       c[k] = a - b * rot + 6;
-      c[k + 1] = o.yTop - 6 + 12 * (valueNoise3(a / 60 + 9, b / 60 + 9, 0.5, 3) - 0.5);
+      c[k + 1] = o.yTop - 14 + 12 * (valueNoise3(a / 60 + 9, b / 60 + 9, 0.5, 3) - 0.5);
       c[k + 2] = o.z0 + b + a * rot * 0.6;
     }
-  settle(col, c, Ic, Jc, S, 85, 6, 9);
+  settle(col, c, Ic, Jc, S, 85, 6, 9, 13);
   // inceltme: ara düğümler komşuların ortasına
   const I = 2 * Ic - 1, J = 2 * Jc - 1, p = new Float32Array(I * J * 3);
   for (let j = 0; j < J; j++)
@@ -78,11 +80,11 @@ export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: n
       for (let q = 0; q < 3; q++) p[k + q] = (c[3 * (j0 * Ic + i0) + q] + c[3 * (j0 * Ic + i1) + q] + c[3 * (j1 * Ic + i0) + q] + c[3 * (j1 * Ic + i1) + q]) / 4;
       p[k + 1] += 2.4 * (valueNoise3(p[k] / 22 + 40, p[k + 2] / 22 + 40, 0.5, 7) - 0.5);
     }
-  settle(col, p, I, J, o.s, 38, 6, 5);
+  settle(col, p, I, J, o.s, 38, 6, 5, 4.5);
   return { I, J, s: o.s, p };
 }
 
-function settle(col: SdfGrid, p: Float32Array, I: number, J: number, s: number, steps: number, iters: number, vmax: number) {
+function settle(col: SdfGrid, p: Float32Array, I: number, J: number, s: number, steps: number, iters: number, vmax: number, T: number) {
   const q = p.slice();
   // bağlar: komşu, çapraz (kayma) ve üç atlamalı (eğilme)
   const A: number[] = [], L: number[] = [], K: number[] = [];
@@ -104,7 +106,28 @@ function settle(col: SdfGrid, p: Float32Array, I: number, J: number, s: number, 
       if (j + 3 < J) add(a, a + 3 * I, 3 * s, 0.09);
     }
   const ai = new Int32Array(A), al = new Float32Array(L), ak = new Float32Array(K);
-  const T = 4.5, e = 5;
+  const e = 5;
+  const collide = () => {
+    for (let k = 0; k < p.length; k += 3) {
+      const x = p[k], y = p[k + 1], z = p[k + 2];
+      const d = col.at(x, y, z);
+      if (d >= T) continue;
+      let gx = col.at(x + e, y, z) - col.at(x - e, y, z), gy = col.at(x, y + e, z) - col.at(x, y - e, z), gz = col.at(x, y, z + e) - col.at(x, y, z - e);
+      const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+      gx /= l;
+      gy /= l;
+      gz /= l;
+      const m = Math.min(26, T - d);
+      p[k] += gx * m;
+      p[k + 1] += gy * m;
+      p[k + 2] += gz * m;
+      // sürtünme
+      const fr = 0.5;
+      q[k] += (p[k] - q[k]) * fr;
+      q[k + 1] += (p[k + 1] - q[k + 1]) * fr;
+      q[k + 2] += (p[k + 2] - q[k + 2]) * fr;
+    }
+  };
   for (let st = 0; st < steps; st++) {
     const damp = st < steps * 0.6 ? 0.975 : 0.9;
     for (let k = 0; k < p.length; k += 3) {
@@ -116,7 +139,7 @@ function settle(col: SdfGrid, p: Float32Array, I: number, J: number, s: number, 
         p[k + c] = cur + v;
       }
     }
-    for (let it = 0; it < iters; it++)
+    for (let it = 0; it < iters; it++) {
       for (let n = 0; n < al.length; n++) {
         const a = ai[2 * n], b = ai[2 * n + 1];
         const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2];
@@ -130,24 +153,7 @@ function settle(col: SdfGrid, p: Float32Array, I: number, J: number, s: number, 
         p[b + 1] -= dy * f;
         p[b + 2] -= dz * f;
       }
-    for (let k = 0; k < p.length; k += 3) {
-      const x = p[k], y = p[k + 1], z = p[k + 2];
-      const d = col.at(x, y, z);
-      if (d >= T) continue;
-      let gx = col.at(x + e, y, z) - col.at(x - e, y, z), gy = col.at(x, y + e, z) - col.at(x, y - e, z), gz = col.at(x, y, z + e) - col.at(x, y, z - e);
-      const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
-      gx /= l;
-      gy /= l;
-      gz /= l;
-      const m = Math.min(12, T - d);
-      p[k] += gx * m;
-      p[k + 1] += gy * m;
-      p[k + 2] += gz * m;
-      // sürtünme
-      const fr = 0.72;
-      q[k] += (p[k] - q[k]) * fr;
-      q[k + 1] += (p[k + 1] - q[k + 1]) * fr;
-      q[k + 2] += (p[k + 2] - q[k + 2]) * fr;
+      if (it & 1) collide();
     }
   }
 }
@@ -206,12 +212,14 @@ export function crumple(m: NetMesh, col: SdfGrid, o: { ease: number; steps: numb
   for (let e = 0; e < L.length; e++) {
     const a = 3 * A[2 * e], b = 3 * A[2 * e + 1];
     const x = (p[a] + p[b]) / 2, y = (p[a + 1] + p[b + 1]) / 2, z = (p[a + 2] + p[b + 2]) / 2;
-    const loose = o.ease * (0.35 + 1.3 * valueNoise3(x / 70 + 20, y / 70 + 20, z / 70 + 20, 13));
-    L[e] = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]) * (1 + loose);
+    const l = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]), az = (p[a + 2] - p[b + 2]) / (l || 1);
+    // bolluk çevre boyunca: kıvrımlar bedenin boyunca uzanır
+    const loose = o.ease * (0.25 + 1.5 * valueNoise3(x / 80 + 20, y / 80 + 20, z / 150 + 20, 13)) * (1 - 0.82 * az * az);
+    L[e] = l * (1 + loose);
   }
   // simetriyi kırmak için küçük başlangıç pürüzü
   for (let v = 0; v < p.length; v += 3) {
-    const g = 1.8 * (valueNoise3(p[v] / 16 + 50, p[v + 1] / 16 + 50, p[v + 2] / 24 + 50, 29) - 0.35);
+    const g = 3 * (valueNoise3(p[v] / 26 + 50, p[v + 1] / 26 + 50, p[v + 2] / 110 + 50, 29) - 0.35);
     for (let c = 0; c < 3; c++) p[v + c] += m.nor[v + c] * g;
   }
   const e = 4;
@@ -241,7 +249,7 @@ export function crumple(m: NetMesh, col: SdfGrid, o: { ease: number; steps: numb
         }
       }
     // eğilme direnci: iki geçişli yumuşatma (küçük buruşuklukları büyük kıvrıma çevirir)
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 4; pass++) {
       for (let v = 0; v < n; v++) {
         let x = 0, y = 0, z = 0;
         for (const w of nb[v]) {
@@ -254,7 +262,7 @@ export function crumple(m: NetMesh, col: SdfGrid, o: { ease: number; steps: numb
         sm[3 * v + 1] = y / c - p[3 * v + 1];
         sm[3 * v + 2] = z / c - p[3 * v + 2];
       }
-      const f = pass ? -0.3 : 0.32;
+      const f = pass & 1 ? -0.42 : 0.5;
       for (let v = 0; v < n; v++) if (!pinned[v]) for (let c = 0; c < 3; c++) p[3 * v + c] += sm[3 * v + c] * f;
     }
     for (let v = 0; v < p.length; v += 3) {

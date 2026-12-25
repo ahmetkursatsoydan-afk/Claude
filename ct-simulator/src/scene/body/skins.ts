@@ -66,9 +66,10 @@ function faceTexture(): THREE.CanvasTexture {
   // tıraşlı sakal gölgesi
   blob(0, 200, 58, 34, '#6b5a55', 0.22);
   blob(0, 163, 24, 7, '#6b5a55', 0.18);
-  for (const s of [-1, 1]) blob(s * 50, 184, 24, 38, '#6b5a55', 0.18);
-  for (let i = 0; i < 5200; i++) {
-    const x = (r() - 0.5) * 132, z = 158 + r() * 64;
+  for (const s of [-1, 1]) blob(s * 40, 186, 22, 30, '#6b5a55', 0.15);
+  for (let i = 0; i < 6400; i++) {
+    const x = (r() - 0.5) * 118, z = 158 + r() * 66;
+    if (r() < Math.max(0, (Math.abs(x) - 27) / 21) || r() < Math.max(0, (z - 198) / 24)) continue;
     const lip = Math.abs(x) < 24 && z > 164 && z < 186, chin = z > 178 || Math.abs(x) > 34 || z < 167;
     if (lip || !chin || (Math.abs(x) < 34 && z < 158)) continue;
     g.fillStyle = `rgba(52,38,34,${0.1 + r() * 0.16})`;
@@ -119,13 +120,13 @@ function faceTexture(): THREE.CanvasTexture {
     g.quadraticCurveTo(X(s * 32), Z(101.5), X(s * 48), Z(108.5));
     g.stroke();
     // kaş
-    for (let i = 0; i < 520; i++) {
-      const t = Math.pow(r(), 0.9), x = 12 + t * 42;
+    for (let i = 0; i < 430; i++) {
+      const t = Math.pow(r(), 0.85), x = 12 + t * 39;
       const mid = 95.5 - 6.5 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.62) + t * t * 5;
       const w = (3.4 - 2.3 * t) * (r() - 0.5) * 2;
       const a = -0.95 + t * 1.15 + (r() - 0.5) * 0.35, l = 4.4 + r() * 3;
-      g.strokeStyle = `rgba(${44 + r() * 18},${30 + r() * 12},${22 + r() * 10},${0.4 + r() * 0.35})`;
-      g.lineWidth = 0.42 * K;
+      g.strokeStyle = `rgba(${50 + r() * 22},${35 + r() * 14},${26 + r() * 12},${(0.2 + r() * 0.26) * (1 - 0.45 * t * t)})`;
+      g.lineWidth = 0.4 * K;
       g.beginPath();
       g.moveTo(X(s * x), Z(mid + w));
       g.lineTo(X(s * (x + Math.cos(a) * l)), Z(mid + w + Math.sin(a) * l * 0.55));
@@ -243,18 +244,42 @@ export function skins(): Skins {
   const face = withLasers(new THREE.MeshPhysicalMaterial({ map: faceTexture(), vertexColors: true, roughness: 0.52, specularIntensity: 0.55 }));
   inject(face, sub, 'face');
   const skin = withLasers(new THREE.MeshPhysicalMaterial({ color: SKIN_TONE, vertexColors: true, roughness: 0.55, specularIntensity: 0.5 }));
-  inject(skin, sub, 'skin');
+  inject(
+    skin,
+    (s) => {
+      sub(s);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkinP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkinP = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vSkinP;
+float sh3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float sn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(sh3(i), sh3(i+vec3(1,0,0)), f.x), mix(sh3(i+vec3(0,1,0)), sh3(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(sh3(i+vec3(0,0,1)), sh3(i+vec3(1,0,1)), f.x), mix(sh3(i+vec3(0,1,1)), sh3(i+vec3(1,1,1)), f.x), f.y), f.z); }`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+float sBig = sn3(vSkinP * 28.0) * 0.6 + sn3(vSkinP * 75.0) * 0.4;
+diffuseColor.rgb *= mix(vec3(0.93, 0.86, 0.83), vec3(1.05, 1.06, 1.06), sBig);
+diffuseColor.rgb *= 0.965 + 0.07 * sn3(vSkinP * 700.0);`,
+        );
+    },
+    'skin',
+  );
   const hair = withLasers(new THREE.MeshPhysicalMaterial({ color: '#2b1e17', vertexColors: true, roughness: 0.62, specularIntensity: 0.5 }));
   // tepeden yayılan ince teller
   inject(
     hair,
     (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHairP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHairP = position;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHairP; varying float vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHairP = position; vEdge = uv.x;');
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
-varying vec3 vHairP;
+varying vec3 vHairP; varying float vEdge;
 float hh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }`,
         )
@@ -265,6 +290,7 @@ vec3 hp = vHairP - vec3(0.0, 0.108, 0.010);
 float ha = atan(hp.x, hp.y * 0.75 + hp.z * 0.9), hr = length(hp);
 float strand = hn(vec2(ha * 95.0 + hn(vec2(ha * 9.0, hr * 30.0)) * 5.0, hr * 26.0)) * 0.6 + hn(vec2(ha * 210.0, hr * 40.0)) * 0.4;
 float fade = clamp(1.0 - fwidth(ha * 95.0) * 0.6, 0.0, 1.0);
+if (vEdge < 4.0 + 10.0 * hn(vec2(ha * 170.0, hr * 60.0))) discard;
 diffuseColor.rgb *= mix(1.0, 0.55 + 0.95 * strand, fade);
 normal = normalize(normal + (strand - 0.5) * 0.9 * fade * normalize(cross(normal, vec3(0.2, 0.9, 0.35))));`,
         );

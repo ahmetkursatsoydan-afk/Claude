@@ -2,7 +2,7 @@
 import type { PhantomConfig } from '../../phantom/types';
 import { crumple, drape, SdfGrid, sheetMesh, type Sheet } from './cloth';
 import { surfaceNets, type NetMesh, type Sdf } from './nets';
-import { BED_Y, bodyShape, elli, smax, smin } from './shape';
+import { BED_Y, bodyShape, cone, elli, smax, smin, smooth } from './shape';
 
 export interface Part {
   /** beşik yerel koordinatı (metre) */
@@ -11,6 +11,8 @@ export interface Part {
   idx: Uint32Array;
   /** 0–1 çevresel örtülme */
   ao: Float32Array;
+  /** 0–1 saç dibi koyuluğu (yalnız baş) */
+  root?: Float32Array;
   uv?: Float32Array;
 }
 export interface BodyParts {
@@ -43,7 +45,7 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
 
   // baş + boyun + üst göğüs tek parça deri
   const skin: Sdf = (x, y, z) => {
-    if (z < 168) return S.head(x, y, z);
+    if (z < 138) return S.head(x, y, z);
     const t = S.trunk(x, y, z);
     return z < 300 ? smin(S.head(x, y, z), t, 16) : t;
   };
@@ -60,19 +62,21 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
   const hair = surfaceNets(S.hair, [-96, -98, -20, 96, 140, 200], 2.6);
 
   // kol: önlük altında başlar
-  const last = up ? -292 : 900;
-  const arm = surfaceNets((x, y, z) => smax(S.arm(x, y, z), up ? z - 262 : 352 - z, 4), up ? [20, 10, last, 215, 128, 270] : [130, 10, 346, 268, 160, last], 3.4);
-  const hand = up && S.hand ? surfaceNets(S.hand, [-14, 10, -470, 130, 132, -236], 2.3) : null;
+  const last = 900;
+  // bilekte kol ve el aynı yüzeyi paylaşır; dikiş görünmez
+  const limb: Sdf = (x, y, z) => (S.hand && z < -180 ? smin(S.arm(x, y, z), S.hand(x, y, z), 6) : S.arm(x, y, z));
+  const arm = surfaceNets((x, y, z) => smax(limb(x, y, z), up ? z - 262 : 352 - z, 4), up ? [20, 10, -246, 215, 128, 270] : [130, 10, 346, 268, 160, last], 3.4);
+  const hand = S.hand ? surfaceNets(limb, [-14, 10, -470, 130, 132, -238], 2.3) : null;
 
   // önlük
-  const dress: Sdf = (x, y, z) => S.dressed(x, y, z);
+  const dress: Sdf = (x, y, z) => (z < 330 ? smin(S.dressed(x, y, z), S.head(x, y, z), 12) : S.dressed(x, y, z));
   const sleeveEnd = up ? 186 : 452;
   const gownEnd = top + 90;
   const gownSdf: Sdf = (x, y, z) => {
     const ax = Math.abs(x);
     let d = dress(x, y, z) - 7;
     // yakalar ve kol ağızları
-    d = smax(d, -elli(ax, y, z, 0, up ? -14 : -12, 272, 92, 92, 50), 5);
+    d = smax(d, 298 - (y + 60) * 0.3 - 70 * (ax / 88) ** 4 - z, 6);
     if (up) {
       if (ax > 84) d = smax(d, sleeveEnd - z, 6);
       else d = smax(d, 262 - z, 5);
@@ -82,21 +86,33 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
   };
   const gown = surfaceNets(gownSdf, up ? [-228, -118, 176, 228, 130, gownEnd + 10] : [-272, -118, 252, 272, 130, gownEnd + 10], 6.2);
 
-  // çarpışma alanı: giyinik beden + minder
-  const bed = (x: number, y: number, z: number) => box(x, y, z, 0, BED_Y + 30, 1100, 212, 30, 985, 9);
+  // çarpışma alanı: giyinik beden + minder + beşik kenarı
+  const bed = (x: number, y: number, z: number) => Math.min(box(x, y, z, 0, BED_Y + 20, 1100, 211, 20, 985, 9), box(x, y, z, 0, 173, 1100, 225, 13, 985, 10));
+  const under: Sdf = (x, y, z) => {
+    const t = S.trunk(x, y, z);
+    if (z <= 850) return t;
+    const l = S.legs(x, y, z), w = smooth(880, 968, z);
+    return smin(t, l, 26) * (1 - w) + l * w;
+  };
   const colSdf: Sdf = (x, y, z) => {
-    let d = z > 860 ? Math.min(S.legs(x, y, z), z < 1000 ? S.trunk(x, y, z) : 1e9) : S.trunk(x, y, z);
+    let d = under(x, y, z);
     if (!up && z < 960 && Math.abs(x) > 120) d = smin(d, S.arm(x, y, z), 14);
+    // battaniye iki ayağın ucu arasında gerilir
+    if (z > 1640) {
+      const ax = Math.abs(x);
+      d = smin(d, box(ax, y, z, 100, 10, 1796, 50, 108, 44, 34), 20);
+      d = smin(d, cone(ax, y, z, 100, -62, 1806, 0, -48, 1800, 34, 30), 20);
+    }
     return Math.min(d, bed(x, y, z));
   };
   const body = new SdfGrid((x, y, z) => Math.min(dress(x, y, z), bed(x, y, z)), up ? [-260, -140, 150, 260, 160, gownEnd + 40] : [-290, -140, 240, 290, 160, gownEnd + 40], 9);
-  crumple(gown, body, { ease: 0.055, steps: 42, gap: 3.2, pin: (_x, y, z) => z > gownEnd - 14 || y > BED_Y - 8 });
+  crumple(gown, body, { ease: 0.075, steps: 46, gap: 3.2, pin: (_x, y, z) => z > gownEnd - 14 || y > BED_Y - 8 });
 
   const col = new SdfGrid(colSdf, [-330, -190, top - 40, 330, 330, 2060], 13);
   // battaniye önlüğün üstünde durur
   let hi = 0;
   for (let z = top; z < 2000; z += 20) for (let x = -160; x <= 160; x += 20) for (let y = -160; y < 60; y += 6) if (col.at(x, y, z) < 0) { hi = Math.min(hi, y); break; }
-  const sheet = drape(col, { w: 1120, z0: top, z1: 2030, s: 12, yTop: hi - 8 });
+  const sheet = drape(col, { w: 1120, z0: top, z1: 2090, s: 12, yTop: hi - 8 });
   liftOver(sheet, body, gownEnd);
   const bl = sheetMesh(sheet, 1);
   const cuff = cuffMesh(sheet, 10);
@@ -113,21 +129,21 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
   const padSdf: Sdf = up
     ? (x, y, z) => smax(box(x, y, z, 0, 130, -158, 208, 19, 270, 15), -(lying(x, y, z) - 0.5), 9)
     : (x, y, z) => {
-        const g = Math.pow(Math.pow(Math.abs(x) / 112, 2.7) + Math.pow(Math.max(0, y - 104) / 66, 2.7), 1 / 2.7);
-        let d = (g - 1) * 72;
-        d = smax(d, 88 - y, 9);
-        d = smax(d, Math.abs(z - 48) - 132, 10);
+        // fantomdaki kafa tutucuyla aynı U kesit
+        const g = Math.pow(Math.pow(Math.abs(x) / 98.5, 2.2) + Math.pow(Math.max(0, y - 30) / 114.5, 2.2), 1 / 2.2);
+        let d = (g - 1) * 98;
+        d = smax(d, 80 - y, 8);
+        d = smax(d, Math.abs(z - 62) - 138, 9);
         return smax(d, -(lying(x, y, z) - 0.5), 8);
       };
-  const pad = surfaceNets(padSdf, up ? [-214, 104, -434, 214, 156, 118] : [-122, 78, -92, 122, 180, 188], 5);
+  const pad = surfaceNets(padSdf, up ? [-214, 104, -434, 214, 156, 118] : [-104, 74, -84, 104, 150, 206], 4.4);
 
   // örtülme: derinlik boyunca birkaç adımda yakındaki yüzeylere bakılır
   const all: Sdf = (x, y, z) => {
     let d = 1e9;
     if (z < 330) d = Math.min(d, skin(x, y, z), padSdf(x, y, z));
-    if (z > 150) d = Math.min(d, z < 1000 ? dress(x, y, z) - 6 : S.legs(x, y, z));
-    if (up ? z < 340 : z > 280 && z < 980) d = Math.min(d, S.arm(x, y, z));
-    if (S.hand && z < -190) d = Math.min(d, S.hand(x, y, z));
+    if (z > 150) d = Math.min(d, dress(x, y, z) - 6);
+    if (up ? z < 340 : z > 280 && z < 980) d = Math.min(d, limb(x, y, z));
     return Math.min(d, bed(x, y, z));
   };
   const scene = new SdfGrid(all, [-330, -200, -480, 330, 210, 2060], 14, 90);
@@ -146,24 +162,29 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
   };
 
   const part = (m: { pos: Float32Array; nor: Float32Array; idx: Uint32Array }, ao: Float32Array, uv?: Float32Array): Part => local({ ...m, ao, uv });
+  // saç diplerinde deri kademeli koyulaşır (konumlar metreye çevrilmeden önce hesaplanır)
+  const root = new Float32Array(head.pos.length / 3);
+  for (let v = 0; v < root.length; v++) root[v] = smooth(-3, 15, S.hairEdge(head.pos[3 * v], head.pos[3 * v + 1], head.pos[3 * v + 2])) * smooth(200, 180, head.pos[3 * v + 2]);
   const gownAo = occ(gown.pos, gown.nor, 0.75);
   shadeFolds(gown, gownAo, 0.5);
+  blurOver(gown, gownAo, 3);
   const blAo = occ(bl.pos, bl.nor, 0.6);
   shadeSheet(sheet, bl.nor, blAo);
+  blurOver(bl, blAo, 4);
   const bedMap = { w: 56, h: 246, data: new Uint8Array(56 * 246) };
   for (let j = 0; j < bedMap.h; j++)
     for (let i = 0; i < bedMap.w; i++) {
       const x = -220 + (i * 440) / (bedMap.w - 1), z = 100 + (j * 1960) / (bedMap.h - 1);
       let s = 0;
       for (const [t, w] of [[6, 0.4], [18, 0.3], [45, 0.2], [90, 0.1]]) {
-        const d = Math.min(z < 1000 ? S.trunk(x, BED_Y - t, z) : 1e9, z > 860 ? S.legs(x, BED_Y - t, z) : 1e9, !up && z > 300 && z < 950 ? S.arm(x, BED_Y - t, z) : 1e9, z < 300 ? S.head(x, BED_Y - t, z) : 1e9);
+        const d = Math.min(under(x, BED_Y - t, z), !up && z > 300 && z < 950 ? S.arm(x, BED_Y - t, z) : 1e9, z < 300 ? S.head(x, BED_Y - t, z) : 1e9);
         s += w * Math.max(0, Math.min(1, (t - d) / t));
       }
       bedMap.data[j * bedMap.w + i] = Math.round(255 * Math.min(1, s * 0.9));
     }
   return {
-    head: part(head, occ(head.pos, head.nor), faceUv(head.pos)),
-    hair: part(hair, occ(hair.pos, hair.nor, 0.7)),
+    head: { ...part(head, occ(head.pos, head.nor), faceUv(head.pos)), root },
+    hair: part(hair, occ(hair.pos, hair.nor, 0.7), hairUv(hair.pos, S.hairEdge)),
     arm: part(arm, occ(arm.pos, arm.nor)),
     hand: hand ? part(hand, occ(hand.pos, hand.nor)) : null,
     gown: part(gown, gownAo, gownUv(gown.pos)),
@@ -181,6 +202,12 @@ function faceUv(p: Float32Array): Float32Array {
     uv[2 * v] = (p[3 * v] + 90) / 180;
     uv[2 * v + 1] = 1 - (p[3 * v + 2] + 10) / 270;
   }
+  return uv;
+}
+/** Saç çizgisine uzaklık: kenarda teller seyrelir */
+function hairUv(p: Float32Array, edge: Sdf): Float32Array {
+  const uv = new Float32Array((p.length / 3) * 2);
+  for (let v = 0; v < uv.length / 2; v++) uv[2 * v] = edge(p[3 * v], p[3 * v + 1], p[3 * v + 2]);
   return uv;
 }
 function gownUv(p: Float32Array): Float32Array {
@@ -230,6 +257,24 @@ function cuffMesh(sh: Sheet, rows: number): { pos: Float32Array; nor: Float32Arr
     }
   const m = sheetMesh({ I, J: R, s, p }, 1);
   return m;
+}
+
+/** Köşe değerlerini ağ üzerinde yumuşatır. */
+function blurOver(m: { idx: Uint32Array }, a: Float32Array, passes: number) {
+  const s = new Float32Array(a.length), w = new Float32Array(a.length);
+  for (let q = 0; q < passes; q++) {
+    s.fill(0);
+    w.fill(0);
+    for (let t = 0; t < m.idx.length; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const i = m.idx[t + e], j = m.idx[t + ((e + 1) % 3)];
+        s[i] += a[j];
+        s[j] += a[i];
+        w[i]++;
+        w[j]++;
+      }
+    for (let v = 0; v < a.length; v++) if (w[v]) a[v] = 0.4 * a[v] + (0.6 * s[v]) / w[v];
+  }
 }
 
 /** Kıvrım diplerini koyulaştırır (ağ komşuluğuna göre içbükeylik). */

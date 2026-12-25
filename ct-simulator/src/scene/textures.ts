@@ -65,10 +65,14 @@ export function wallTexture(color: string, w: number, h: number): THREE.CanvasTe
   const [c, g] = canvas(W, H);
   g.fillStyle = color;
   g.fillRect(0, 0, W, H);
+  // boyada çok hafif, yumuşak ton farkları
   const r = rand(3);
-  for (let i = 0; i < 1800; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.018)';
-    g.fillRect(r() * W, r() * H, 2 + r() * 5, 2 + r() * 5);
+  for (let i = 0; i < 90; i++) {
+    const x = r() * W, y = r() * H, q = 50 + r() * 150, e = g.createRadialGradient(x, y, 0, x, y, q), v = r() < 0.5 ? '255,255,255' : '30,30,20';
+    e.addColorStop(0, `rgba(${v},0.022)`);
+    e.addColorStop(1, `rgba(${v},0)`);
+    g.fillStyle = e;
+    g.fillRect(x - q, y - q, 2 * q, 2 * q);
   }
   const k = W / w;
   const edge = (x0: number, y0: number, x1: number, y1: number, a: number) => {

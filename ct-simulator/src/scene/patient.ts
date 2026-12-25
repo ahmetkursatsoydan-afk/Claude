@@ -44,7 +44,12 @@ function toMesh(p: Part, mat: THREE.Material, mirror = false): THREE.Mesh {
   g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(p.nor, 3));
   const c = new Float32Array(p.ao.length * 3);
-  for (let i = 0; i < p.ao.length; i++) c[3 * i] = c[3 * i + 1] = c[3 * i + 2] = p.ao[i];
+  for (let i = 0; i < p.ao.length; i++) {
+    const r = p.root ? p.root[i] : 0;
+    c[3 * i] = p.ao[i] * (1 - 0.72 * r);
+    c[3 * i + 1] = p.ao[i] * (1 - 0.77 * r);
+    c[3 * i + 2] = p.ao[i] * (1 - 0.79 * r);
+  }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   if (p.uv) g.setAttribute('uv', new THREE.BufferAttribute(p.uv, 2));
   g.setIndex(new THREE.BufferAttribute(p.idx, 1));
@@ -81,7 +86,7 @@ export async function buildPatient(cfg: PhantomConfig): Promise<PatientModel> {
   sh.rotation.x = -Math.PI / 2;
   sh.scale.y = -1;
   (sh.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
-  sh.position.set(0, 0.0412, 1.08);
+  sh.position.set(0, 0.0407, 1.08);
   body.add(sh);
   return { body, support };
 }

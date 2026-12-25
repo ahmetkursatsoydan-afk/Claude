@@ -99,7 +99,7 @@ export function buildRoom(): RoomParts {
   // ---- tavan ----
   const ct = ceilingTexture(W / 0.6, D / 0.6);
   ct.offset.set(0.5, 0);
-  const ceil = add(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: ct, roughness: 0.95, color: '#d9dad7' }), CX, HH, CZ, g, false);
+  const ceil = add(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: ct, color: '#c3c6c4' }), CX, HH, CZ, g, false);
   ceil.rotation.x = Math.PI / 2;
   const glow = new THREE.MeshBasicMaterial({ color: '#fffdf8' });
   glow.color.multiplyScalar(1.5);

@@ -82,6 +82,49 @@ class Loft {
 
 type V4 = [number, number, number, number];
 
+/** z boyunca ilerleyen, yarıçapı değişen boru (kol): düğümler yumuşak eğriyle birleştirilir. */
+class Tube {
+  private t: Float32Array;
+  private z0: number;
+  private n: number;
+  constructor(pts: V4[]) {
+    const p = pts[0][2] < pts[pts.length - 1][2] ? pts : [...pts].reverse();
+    this.z0 = p[0][2];
+    this.n = Math.round(p[p.length - 1][2] - this.z0) + 1;
+    this.t = new Float32Array(this.n * 3);
+    // monoton z üzerinde kübik Hermite
+    const m = p.map((_, i) => {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+      return [0, 1, 3].map((c) => (b[c] - a[c]) / (b[2] - a[2]));
+    });
+    let i = 0;
+    for (let k = 0; k < this.n; k++) {
+      const z = this.z0 + k;
+      while (i < p.length - 2 && z > p[i + 1][2]) i++;
+      const h = p[i + 1][2] - p[i][2], u = (z - p[i][2]) / h, u2 = u * u, u3 = u2 * u;
+      [0, 1, 3].forEach((c, o) => {
+        this.t[3 * k + o] = (2 * u3 - 3 * u2 + 1) * p[i][c] + (u3 - 2 * u2 + u) * h * m[i][o] + (3 * u2 - 2 * u3) * p[i + 1][c] + (u3 - u2) * h * m[i + 1][o];
+      });
+    }
+  }
+  d(x: number, y: number, z: number): number {
+    const { t, n, z0 } = this;
+    let w = clamp(z - z0, 0, n - 1.001), dx = 0, dy = 0, dz = 0, r = 0;
+    for (let it = 0; it < 4; it++) {
+      const i = w | 0, f = w - i, o = 3 * i;
+      const tx = t[o + 3] - t[o], ty = t[o + 4] - t[o + 1];
+      dx = x - t[o] - tx * f;
+      dy = y - t[o + 1] - ty * f;
+      dz = z - z0 - w;
+      r = t[o + 2] + (t[o + 5] - t[o + 2]) * f;
+      const s = (dx * tx + dy * ty + dz) / (tx * tx + ty * ty + 1), nw = clamp(w + s, 0, n - 1.001);
+      if (Math.abs(nw - w) < 0.05) break;
+      w = nw;
+    }
+    return hyp(dx, dy, dz) - r;
+  }
+}
+
 /** Kol yolu: göğüs hizasında fantomla aynı; başın üstünde bilek ve el için düzeltilmiş. */
 export function armPts(cfg: PhantomConfig): V4[] {
   const k = HABITUS_FAT[cfg.habitus];
@@ -90,15 +133,16 @@ export function armPts(cfg: PhantomConfig): V4[] {
   const f = (k - 1) * 8;
   return [
     [158, 50, 312, 45 + f],
-    [150, 58, 250, 45 + f],
-    [135, 63, 170, 42 + f],
-    [124, 66, 90, 40 + f],
-    [117, 68, 20, 39 + f * 0.8],
-    [112, 70, -30, 38 + f * 0.6],
-    [100, 72, -90, 37 + f * 0.5],
-    [80, 76, -160, 31 + f * 0.4],
-    [62, 80, -225, 25],
-    [55, 82, -262, 23],
+    [150, 57, 250, 45 + f],
+    [137, 62, 175, 43.5 + f],
+    [127, 67, 105, 41.5 + f],
+    [121, 71, 45, 38 + f * 0.8],
+    [115, 72, 0, 38.5 + f * 0.6],
+    [104, 72, -60, 38.5 + f * 0.5],
+    [90, 74, -120, 34.5 + f * 0.45],
+    [75, 77, -180, 29 + f * 0.3],
+    [62, 80, -228, 24.6],
+    [54, 82, -262, 23.4],
   ];
 }
 
@@ -140,11 +184,20 @@ const FINGERS: number[][] = [
   [80, -28, 1, 8.2, 33, 19, 18, -0.13, 0.46, 0.66, 0.36],
 ];
 
+/**
+ * Tepede kesitler çok hızlı küçüldüğü için birinci derece uzaklık yanlarda sıfıra yakın çıkar;
+ * kafatasını saran elipsoit gerçek uzaklığa alt sınır verir.
+ */
+const vault = (head: Loft): Sdf => (x, y, z) => {
+  const d = head.d(x, y, z);
+  return z < 46 ? Math.max(d, elli(x, y, z, 0, 19, 88, 89, 111, 98)) : d;
+};
+
 /** Baş ve yüz */
-function headSdf(head: Loft): Sdf {
+function headSdf(head: Sdf): Sdf {
   return (x, y, z) => {
     const ax = Math.abs(x);
-    let d = head.d(ax, y, z);
+    let d = head(ax, y, z);
     if (d > 34 || d < -30) return d;
     if (z > 70) {
       // elmacık, çene, dudak çevresi
@@ -203,6 +256,8 @@ export interface BodyShape {
   hand: Sdf | null;
   legs: Sdf;
   hair: Sdf;
+  /** saç çizgisine uzaklık (mm; + saçlı bölge) */
+  hairEdge: Sdf;
   /** önlüğün altında kalan beden */
   dressed: Sdf;
 }
@@ -212,15 +267,22 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
   const up = cfg.arms === 'up';
   const hs = sweepSampler(HEAD_KEYS);
   const fs = 1 + (k - 1) * 0.04;
-  const headLoft = new Loft(-3, 236, (z) => {
-    const r = hs.at(z)!;
-    return { cy: r[1], rx: r[2] * fs, ry: r[3] * fs, n: z > 110 && z < 200 ? 2.12 : 2 };
+  // alt uçta hızla kapanmak yerine boynun içine doğru yavaşça daralır
+  const headLoft = new Loft(-3, 256, (z) => {
+    const r = [...hs.at(Math.min(z, 210))!];
+    if (z > 210) {
+      const q = 1 - 0.85 * ((z - 210) / 50) ** 2;
+      r[2] *= q;
+      r[3] *= q;
+    }
+    return { cy: r[1], rx: r[2] * fs, ry: r[3] * fs, n: 2 + 0.12 * smooth(90, 130, z) * smooth(218, 180, z) };
   });
   const torso = new Loft(TORSO_Z0, TORSO_Z1, (z) => {
     const s = torsoAt(z, k)!.skin;
     return { cy: s.cy, rx: s.rx, ry: s.ry, n: s.n };
   });
-  const head = headSdf(headLoft);
+  const skull = vault(headLoft);
+  const head = headSdf(skull);
   const pts = armPts(cfg);
   const fat = (k - 1) * 7;
   const trunk: Sdf = (x, y, z) => {
@@ -237,16 +299,17 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
     }
     return d;
   };
-  const arm: Sdf = (x, y, z) => {
-    const ax = Math.abs(x);
-    let d = 1e9;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1];
-      const c = cone(ax, y, z, a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]);
-      d = d > 1e8 ? c : smin(d, c, 10);
-    }
-    return d;
-  };
+  const tube = new Tube(pts);
+  const arm: Sdf = up
+    ? (x, y, z) => {
+        const ax = Math.abs(x), d = tube.d(ax, y, z);
+        if (d > 12 || z > 60) return d;
+        // el bileğine doğru yassılaşma, dirsek çıkıntısı
+        const flat = smooth(-110, -262, z);
+        const e = flat > 0 ? smax(d, 63.2 - 44 * (1 - flat) - y, 9) : d;
+        return z > -40 ? smin(e, elli(ax, y, z, 128, 96, 22, 12, 11, 17), 14) : e;
+      }
+    : (x, y, z) => tube.d(Math.abs(x), y, z);
   let hand: Sdf | null = null;
   if (up) {
     // el: önkolun devamı, avuç yukarı (öne) bakar
@@ -288,19 +351,19 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
     if (zc !== z) d = hyp(Math.max(0, d), z - zc);
     // ayak: parmaklar yukarı ve hafif dışa
     d = smin(d, elli(ax, y, z, 86, 88, 1762, 30, 34, 34), 14);
-    d = smin(d, cone(ax, y, z, 87, 66, 1772, 112, -78, 1822, 31, 25), 18);
-    return smin(d, cone(ax, y, z, 104, -40, 1812, 118, -108, 1840, 30, 15), 12);
+    d = smin(d, cone(ax, y, z, 87, 66, 1772, 110, -66, 1812, 36, 33), 18);
+    return smin(d, cone(ax, y, z, 106, -44, 1808, 116, -92, 1826, 33, 25), 12);
   };
   // saç: kısa kesim; tepede kalın, şakakta ve ensede ince
   const hair: Sdf = (x, y, z) => {
     const ax = Math.abs(x);
     const line = hairline(ax, y);
-    const m = smooth(-3, 9, line - z);
-    const base = headLoft.d(ax, y, z);
+    const m = smooth(-3, 24, line - z);
+    const base = skull(ax, y, z);
     if (m <= 0 || base > 40) return Math.max(base + 3, 1.5);
     const crown = smooth(120, 20, z) * (0.45 + 0.55 * smooth(60, -60, y));
     const clump = valueNoise3(x / 9 + 40, y / 14 + 40, z / 9 + 40, 5) - 0.5, fine = valueNoise3(x / 3.4 + 40, y / 6 + 40, z / 3.4 + 40, 9) - 0.5;
-    let d = base - (3.2 + 7.5 * crown + (clump * 4.4 + fine * 1.8) * (0.35 + crown)) * m + 3 * (1 - m);
+    let d = base - (3.2 + 7.5 * crown + (clump * 4.4 + fine * 1.8) * (0.35 + crown)) * m + 2 * (1 - m);
     // kulak çevresi açık
     d = smax(d, -elli(ax, y, z, 82, 19, 130, 17, 19, 33), 4);
     return d;
@@ -309,9 +372,16 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
   const dressed: Sdf = (x, y, z) => {
     let d = trunk(x, y, z);
     if (up ? z > sleeve - 40 : z < sleeve + 60) d = smin(d, arm(x, y, z), 20);
-    return z > 860 ? smin(d, legs(x, y, z), 26) : d;
+    if (z <= 850) return d;
+    // kalça–uyluk geçişi: gövde kesiti bacaklara yumuşakça dönüşür
+    const l = legs(x, y, z), w = smooth(880, 968, z);
+    return smin(d, l, 26) * (1 - w) + l * w;
   };
-  return { k, head, trunk, arm, hand, legs, hair, dressed };
+  const hairEdge: Sdf = (x, y, z) => {
+    const ax = Math.abs(x);
+    return Math.min(hairline(ax, y) - z, elli(ax, y, z, 82, 19, 130, 17, 19, 33));
+  };
+  return { k, head, trunk, arm, hand, legs, hair, hairEdge, dressed };
 }
 
 /** Saç çizgisi: verilen y'de saçın bittiği z (küçük z = tepe) */
@@ -333,8 +403,10 @@ function hairline(ax: number, y: number): number {
   let z = T[T.length - 1][1];
   for (let i = 0; i < T.length - 1; i++)
     if (y <= T[i + 1][0]) {
-      const t = clamp((y - T[i][0]) / (T[i + 1][0] - T[i][0]), 0, 1);
-      z = T[i][1] + (T[i + 1][1] - T[i][1]) * t;
+      const h = T[i + 1][0] - T[i][0], t = clamp((y - T[i][0]) / h, 0, 1);
+      const sl = (j: number) => (j <= 0 || j >= T.length - 1 ? 0 : (T[j + 1][1] - T[j - 1][1]) / (T[j + 1][0] - T[j - 1][0]));
+      const t2 = t * t, t3 = t2 * t;
+      z = (2 * t3 - 3 * t2 + 1) * T[i][1] + (t3 - 2 * t2 + t) * h * sl(i) + (3 * t2 - 2 * t3) * T[i + 1][1] + (t3 - t2) * h * sl(i + 1);
       break;
     }
   // alında şakaklara doğru açılma

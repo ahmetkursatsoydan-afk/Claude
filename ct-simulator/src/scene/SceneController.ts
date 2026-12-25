@@ -39,6 +39,10 @@ export class SceneController {
   private room: RoomParts;
   private model: PatientModel | null = null;
   private cfgKey = '';
+  /** sahnede şu an duran hasta modeli */
+  modelKey = '';
+  /** çizilen kare sayısı */
+  frames = 0;
   private version = 0;
   private raf = 0;
   private lastDisplay = 0;
@@ -106,7 +110,7 @@ export class SceneController {
       this.scene.add(l, l.target);
       return l;
     };
-    this.key = spot('#fff4e6', KEY, [0.95, 2.86, 2.3], [0, 0.6, 0.95], 0.86, 1024, 9);
+    this.key = spot('#fff4e6', KEY, [0.95, 2.86, 2.3], [0, 0.6, 0.95], 0.8, 2048, 11);
     this.fill = spot('#e6f0fa', FILL, [-1.8, 2.86, 0.9], [0.2, 0.5, 1.2], 0.9, 1024, 12);
 
     this.room = buildRoom();
@@ -137,6 +141,7 @@ export class SceneController {
             g.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
           }
         this.model = m;
+        this.modelKey = key;
         m.body.visible = this.shown;
         this.table.cradle.add(m.body, m.support);
         this.version++;
@@ -165,7 +170,8 @@ export class SceneController {
     this.camTween = { from: this.camera.position.clone(), to: new THREE.Vector3(...pr.pos), tf: this.controls.target.clone(), tt: new THREE.Vector3(...pr.target), t: 0 };
   }
   /** Kamerayı geçişsiz yerleştirir. */
-  look(pos: [number, number, number], target: [number, number, number]) {
+  look(pos: [number, number, number] | CameraPreset, target: [number, number, number] = [0, 1, 0]): void {
+    if (typeof pos === 'string') return this.look(PRESETS[pos].pos, PRESETS[pos].target);
     this.camTween = null;
     this.camera.position.set(...pos);
     this.controls.target.set(...target);
@@ -292,6 +298,7 @@ export class SceneController {
     const was = this.drawn;
     this.drawn = key;
     this.renderer.render(this.scene, this.camera);
+    this.frames++;
     if (was) this.adapt(real * 1000);
   };
 

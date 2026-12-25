@@ -44,11 +44,6 @@ export function buildTable(): TableParts {
   const support = new THREE.Group();
   add(support, rbox(0.385, 0.075, 2.0, 0.03, 5), shell, 0, -0.098, TABLE_BASE_Z - 0.16);
   add(support, rbox(0.34, 0.014, 1.98, 0.005), dark, 0, -0.055, TABLE_BASE_Z - 0.16);
-  // yan tutamak ve ayak ucu kumandası
-  for (const s of [-1, 1]) {
-    const c = new THREE.CatmullRomCurve3([[0.19, -0.1, 0.5], [0.232, -0.1, 0.52], [0.236, -0.1, 0.6], [0.236, -0.1, 0.98], [0.232, -0.1, 1.06], [0.19, -0.1, 1.08]].map(([x, y, z]) => new THREE.Vector3(s * x, y, z + TABLE_BASE_Z - 0.55)));
-    add(support, new THREE.TubeGeometry(c, 40, 0.009, 10), new THREE.MeshStandardMaterial({ color: '#aeb6ba', roughness: 0.3, metalness: 0.85 }));
-  }
   group.add(support);
 
   // kayan beşik (yerel z: hasta z/1000)
@@ -67,21 +62,24 @@ export function buildTable(): TableParts {
     s.quadraticCurveTo(-hw - 0.006, top - t * 0.5, -hw, top);
     return s;
   };
-  add(cradle, new THREE.ExtrudeGeometry(profile(w / 2, 0.004, 0.022, 0.02), { depth: len, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 24 }), carbon, 0, 0, 0.12);
+  add(cradle, new THREE.ExtrudeGeometry(profile(w / 2, 0.003, 0.004, 0.022), { depth: len, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 24 }), carbon, 0, 0, 0.12);
 
-  // baş tutucu: çanak biçimli karbon (kollar aşağıdayken)
+  // baş tutucu: fantomdaki U kesitin aynısı (kollar aşağıdayken)
   const cup = new THREE.Group();
   const cs = new THREE.Shape();
-  const hw = 0.128;
-  cs.moveTo(-hw, 0.06);
-  cs.bezierCurveTo(-hw, -0.004, -0.07, -0.024, 0, -0.024);
-  cs.bezierCurveTo(0.07, -0.024, hw, -0.004, hw, 0.06);
-  cs.lineTo(hw - 0.008, 0.06);
-  cs.bezierCurveTo(hw - 0.009, 0.002, 0.066, -0.015, 0, -0.015);
-  cs.bezierCurveTo(-0.066, -0.015, -hw + 0.009, 0.002, -hw + 0.008, 0.06);
+  const uArc = (rx: number, ry: number, rev: boolean) => {
+    // süperelips |x/rx|^2,2 + |(y−30)/ry|^2,2 = 1, y ≥ 64
+    const t0 = Math.asin(Math.pow(34 / ry, 1.1)), out: [number, number][] = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = t0 + ((Math.PI - 2 * t0) * i) / 40, c = Math.cos(t);
+      out.push([(Math.sign(c) * Math.pow(Math.abs(c), 2 / 2.2) * rx) / 1000, (134 - Math.pow(Math.sin(t), 2 / 2.2) * ry) / 1000]);
+    }
+    return rev ? out.reverse() : out;
+  };
+  [...uArc(105, 120.5, false), ...uArc(99.5, 115.5, true)].forEach(([x, y], i) => (i ? cs.lineTo(x, y) : cs.moveTo(x, y)));
   cs.closePath();
-  add(cup, new THREE.ExtrudeGeometry(cs, { depth: 0.31, bevelEnabled: true, bevelSize: 0.0025, bevelThickness: 0.0025, bevelSegments: 3, curveSegments: 28 }), carbon, 0, 0, -0.105);
-  add(cup, rbox(0.12, 0.012, 0.36, 0.005), carbon, 0, -0.026, 0.12);
+  add(cup, new THREE.ExtrudeGeometry(cs, { depth: 0.31, bevelEnabled: true, bevelSize: 0.0015, bevelThickness: 0.002, bevelSegments: 2, curveSegments: 28 }), carbon, 0, 0, -0.092);
+  add(cup, rbox(0.17, 0.016, 0.34, 0.006), carbon, 0, 0.004, 0.09);
   cradle.add(cup);
   // kol desteği: geniş tabla (kollar yukarıdayken)
   const board = new THREE.Group();
