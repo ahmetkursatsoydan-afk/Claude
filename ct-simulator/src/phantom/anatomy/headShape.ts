@@ -3,7 +3,7 @@
  * 3B hasta modeli ile BT fantomu aynı yüzeyi kullanır.
  */
 import type { SweepKey } from '../primitives';
-import { clamp, cone, elli, hyp, smax, smin } from '../sdf';
+import { clamp, cone, elli, hyp, smax, smin, smooth } from '../sdf';
 
 type Sdf = (x: number, y: number, z: number) => number;
 
@@ -89,6 +89,9 @@ export const vault = (head: Loft): Sdf => {
   };
 };
 
+/** Kapalı ağzın çizgisi: z, orta hattan uzaklığa göre (mm) */
+export const mouthLine = (ax: number): number => 174.4 + 0.9 * Math.exp(-ax * ax / 18) - 0.5 * Math.exp(-((ax - 9) ** 2) / 40) + ax * ax * 0.0016;
+
 /** Baş ve yüz */
 export function headSdf(head: Sdf): Sdf {
   return (x, y, z) => {
@@ -122,9 +125,13 @@ export function headSdf(head: Sdf): Sdf {
       d = smax(d, -elli(ax, y, z, 6.4, -95, 157, 3.7, 7.4, 4.2), 2);
       // dudaklar
       d = smax(d, -cone(ax, y, z, 0, -94, 160, 0, -94, 166, 2.2, 2.6), 4);
-      d = smin(d, elli(ax, y, z, 6.5, -84.5, 170.4, 16, 9, 4.7), 3);
-      d = smin(d, elli(ax, y, z, 0, -84, 179, 18.5, 9.2, 5.6), 3);
-      d = smax(d, -elli(ax, y, z, 0, -100, 174.6 + ax * ax * 0.0022, 25, 15, 1.35), 2.4);
+      d = smin(d, elli(ax, y, z, 6, -84.2, 170.6, 17, 8.8, 4.9), 4);
+      d = smin(d, elli(ax, y, z, 0, -83.6, 178.8, 18, 9.4, 5.6), 4);
+      // dudaklar kapalı: aralarında yalnızca yüzeyi izleyen sığ bir oluk, köşelerde küçük çukur
+      if (y < -60 && ax < 34) {
+        const m = z - mouthLine(ax);
+        d += (1.7 * smooth(28, 17, ax) * Math.exp(-m * m / 11) + 1.2 * Math.exp(-((ax - 25) ** 2) / 22 - m * m / 16)) * smooth(9, 4, d);
+      }
       d = smax(d, -elli(ax, y, z, 0, -99, 190.5, 20, 13, 5), 7);
     }
     // kulak: dışa açılan kepçe

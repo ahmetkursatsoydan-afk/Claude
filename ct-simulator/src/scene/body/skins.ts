@@ -1,6 +1,7 @@
 /** Hasta dokuları ve malzemeleri: yüz, saç, önlük, battaniye. Hepsi tuvalde üretilir. */
 import * as THREE from 'three';
 import { withLasers } from '../lasers';
+import { mouthLine } from '../../phantom/anatomy/headShape';
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -21,9 +22,9 @@ function tex(c: HTMLCanvasElement, srgb = true): THREE.CanvasTexture {
 
 export const SKIN_TONE = '#cf9f82';
 
-/** Önden izdüşümlü yüz dokusu: 180×270 mm, 3 px/mm. */
+/** Önden izdüşümlü yüz dokusu: 180×270 mm, 5 px/mm. */
 function faceTexture(): THREE.CanvasTexture {
-  const K = 3.2, W = Math.round(180 * K), H = Math.round(270 * K);
+  const K = 5, W = Math.round(180 * K), H = Math.round(270 * K);
   const [c, g] = canvas(W, H);
   const r = rng(41);
   const X = (x: number) => (x + 90) * K, Z = (z: number) => (z + 10) * K;
@@ -67,32 +68,62 @@ function faceTexture(): THREE.CanvasTexture {
   blob(0, 200, 58, 34, '#6b5a55', 0.22);
   blob(0, 163, 24, 7, '#6b5a55', 0.18);
   for (const s of [-1, 1]) blob(s * 40, 186, 22, 30, '#6b5a55', 0.15);
-  for (let i = 0; i < 6400; i++) {
+  for (let i = 0; i < 11000; i++) {
     const x = (r() - 0.5) * 118, z = 158 + r() * 66;
     if (r() < Math.max(0, (Math.abs(x) - 27) / 21) || r() < Math.max(0, (z - 198) / 24)) continue;
     const lip = Math.abs(x) < 24 && z > 164 && z < 186, chin = z > 178 || Math.abs(x) > 34 || z < 167;
     if (lip || !chin || (Math.abs(x) < 34 && z < 158)) continue;
-    g.fillStyle = `rgba(52,38,34,${0.1 + r() * 0.16})`;
-    g.fillRect(X(x), Z(z), 1.3, 1.3 + r() * 1.6);
+    g.fillStyle = `rgba(52,38,34,${0.1 + r() * 0.17})`;
+    g.fillRect(X(x), Z(z), 1.4, 1.6 + r() * 2);
   }
-  // dudaklar
-  g.filter = `blur(${0.7 * K}px)`;
-  g.fillStyle = 'rgba(168,84,74,0.82)';
+  // dudaklar: kenarı yumuşak, ağız çizgisine doğru koyulaşan renk; üstünde ince dikey çizgiler
+  const lipTop = (x: number) => mouthLine(Math.abs(x)) - Math.sqrt(Math.max(0, 1 - (x / 25) ** 2)) * (6.4 + 1.5 * Math.exp(-((Math.abs(x) - 5) ** 2) / 14) - 0.7 * Math.exp(-(x * x) / 5));
+  const lipLow = (x: number) => mouthLine(Math.abs(x)) + 8.6 * Math.pow(Math.max(0, 1 - (x / 25) ** 2), 0.8);
+  const trace = (f: (x: number) => number, from: number, to: number) => {
+    for (let i = 0; i <= 50; i++) g.lineTo(X(from + ((to - from) * i) / 50), Z(f(from + ((to - from) * i) / 50)));
+  };
+  g.save();
+  g.filter = `blur(${0.75 * K}px)`;
+  for (const [f, z0, z1, tint] of [[lipTop, 174.6, 166.6, 'rgba(166,90,79,'], [lipLow, 175, 183.4, 'rgba(178,98,86,']] as const) {
+    const q = g.createLinearGradient(0, Z(z0), 0, Z(z1));
+    q.addColorStop(0, tint + '0.86)');
+    q.addColorStop(0.6, tint + '0.74)');
+    q.addColorStop(1, tint + '0.55)');
+    g.fillStyle = q;
+    g.beginPath();
+    trace((x) => mouthLine(Math.abs(x)), -25, 25);
+    trace(f, 25, -25);
+    g.fill();
+  }
+  g.filter = `blur(${0.18 * K}px)`;
+  for (let i = 0; i < 90; i++) {
+    const x = (r() - 0.5) * 42, low = r() < 0.55, z0 = mouthLine(Math.abs(x)) + (low ? 0.8 : -0.8), z1 = low ? lipLow(x) : lipTop(x);
+    g.strokeStyle = r() < 0.5 ? `rgba(112,52,46,${0.1 + r() * 0.14})` : `rgba(226,164,150,${0.08 + r() * 0.12})`;
+    g.lineWidth = (0.22 + r() * 0.2) * K;
+    g.beginPath();
+    g.moveTo(X(x), Z(z0));
+    g.lineTo(X(x * 1.05), Z(z0 + (z1 - z0) * (0.45 + r() * 0.4)));
+    g.stroke();
+  }
+  // alt dudağın ıslak parlaklığı
+  g.filter = `blur(${1.1 * K}px)`;
+  g.strokeStyle = 'rgba(236,184,168,0.2)';
+  g.lineWidth = 1.6 * K;
   g.beginPath();
-  g.moveTo(X(-24), Z(174.6));
-  g.bezierCurveTo(X(-16), Z(168.5), X(-7), Z(165.4), X(-4), Z(165.6));
-  g.quadraticCurveTo(X(0), Z(168), X(4), Z(165.6));
-  g.bezierCurveTo(X(7), Z(165.4), X(16), Z(168.5), X(24), Z(174.6));
-  g.bezierCurveTo(X(15), Z(184.5), X(-15), Z(184.5), X(-24), Z(174.6));
-  g.fill();
-  g.strokeStyle = 'rgba(82,30,26,0.75)';
-  g.lineWidth = 1.1 * K;
-  g.beginPath();
-  g.moveTo(X(-24), Z(175));
-  g.quadraticCurveTo(X(-10), Z(173.2), X(0), Z(174.4));
-  g.quadraticCurveTo(X(10), Z(173.2), X(24), Z(175));
+  trace((x) => mouthLine(Math.abs(x)) + 4, -11, 11);
   g.stroke();
-  g.filter = 'none';
+  // ağız çizgisi: ortada ince ve koyu, köşelerde kaybolur
+  for (const [w, blur, al] of [[2, 0.8, 0.22], [0.75, 0.2, 0.78]] as const) {
+    g.filter = `blur(${blur * K}px)`;
+    const q = g.createLinearGradient(X(-27), 0, X(27), 0);
+    for (const [t, k] of [[0, 0], [0.08, 0.75], [0.25, 1], [0.75, 1], [0.92, 0.75], [1, 0]]) q.addColorStop(t, `rgba(70,26,23,${al * k})`);
+    g.strokeStyle = q;
+    g.lineWidth = w * K;
+    g.beginPath();
+    trace((x) => mouthLine(Math.abs(x)), -27, 27);
+    g.stroke();
+  }
+  g.restore();
   // kapalı göz: kirpik çizgisi ve kirpikler
   for (const s of [-1, 1]) {
     const lash = (x: number) => 114.6 - 2.6 * ((x - 32.5) / 14) ** 2;
