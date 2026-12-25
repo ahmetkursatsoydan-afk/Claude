@@ -1,0 +1,6 @@
+cikti/
+videolar/
+*.mp4
+*.mov
+*_onizleme.png
+__pycache__/
