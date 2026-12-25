@@ -40,6 +40,72 @@ export function cone(x: number, y: number, z: number, ax: number, ay: number, az
   return Math.sqrt(dx * dx + dy * dy + dz * dz) - (ra + (rb - ra) * t);
 }
 
+/**
+ * Tekdüze kübik (PCHIP) ara değer: `tab` satırları [z, v1, v2, …]. Anahtarlar arasında taşma
+ * yapmaz, eğim süreklidir; uçların dışında uç değer sabit kalır.
+ */
+export function pchip(tab: number[][]): (z: number, col?: number) => number {
+  const n = tab.length, m = tab[0].length - 1;
+  const zs = tab.map((r) => r[0]);
+  const sl: number[][] = [];
+  for (let c = 1; c <= m; c++) {
+    const d: number[] = [];
+    for (let i = 0; i < n - 1; i++) d.push((tab[i + 1][c] - tab[i][c]) / (zs[i + 1] - zs[i]));
+    const s = [d[0]];
+    for (let i = 1; i < n - 1; i++) {
+      if (d[i - 1] * d[i] <= 0) s.push(0);
+      else {
+        const h0 = zs[i] - zs[i - 1], h1 = zs[i + 1] - zs[i], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+        s.push((w1 + w2) / (w1 / d[i - 1] + w2 / d[i]));
+      }
+    }
+    s.push(d[n - 2]);
+    sl.push(s);
+  }
+  return (z, col = 1) => {
+    if (z <= zs[0]) return tab[0][col];
+    if (z >= zs[n - 1]) return tab[n - 1][col];
+    let i = 0;
+    while (z > zs[i + 1]) i++;
+    const h = zs[i + 1] - zs[i], t = (z - zs[i]) / h, s = sl[col - 1];
+    const t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * tab[i][col] + (t3 - 2 * t2 + t) * h * s[i] + (3 * t2 - 2 * t3) * tab[i + 1][col] + (t3 - t2) * h * s[i + 1];
+  };
+}
+
+/** Süperelips |dx/rx|ⁿ + |dy/ry|ⁿ = 1 (birinci derece uzaklık) */
+export function sup(dx: number, dy: number, rx: number, ry: number, n: number): number {
+  const A = Math.abs(dx) / rx + 1e-6, B = Math.abs(dy) / ry + 1e-6;
+  const An = Math.pow(A, n), Bn = Math.pow(B, n), S = An + Bn, g = Math.pow(S, 1 / n), k = g / S;
+  const gx = (k * An) / (A * rx), gy = (k * Bn) / (B * ry);
+  return (g - 1) / Math.sqrt(gx * gx + gy * gy);
+}
+/** Düzlemde elips (birinci derece uzaklık) */
+export function elli2(x: number, y: number, cx: number, cy: number, rx: number, ry: number): number {
+  const dx = (x - cx) / rx, dy = (y - cy) / ry, k0 = Math.sqrt(dx * dx + dy * dy);
+  const ex = dx / rx, ey = dy / ry, k1 = Math.sqrt(ex * ex + ey * ey);
+  return k1 < 1e-9 ? -Math.min(rx, ry) : (k0 * (k0 - 1)) / k1;
+}
+/** Düzlemde iki ucu farklı kalınlıkta çizgi */
+export function line2(x: number, y: number, ax: number, ay: number, bx: number, by: number, ra: number, rb: number): number {
+  const ux = bx - ax, uy = by - ay;
+  let t = ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy + 1e-9);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = x - ax - ux * t, dy = y - ay - uy * t;
+  return Math.sqrt(dx * dx + dy * dy) - (ra + (rb - ra) * t);
+}
+
+/** Tüp yolu [x, y, z, r]: z kesitine yakın parçaların birleşimi */
+export function pathNear(pts: readonly (readonly number[])[], z: number, reach: number): number[][] {
+  const out: number[][] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], r = Math.max(a[3], b[3]) + reach;
+    if (z < Math.min(a[2], b[2]) - r || z > Math.max(a[2], b[2]) + r) continue;
+    out.push([a[0], a[1], a[2], b[0], b[1], b[2], a[3], b[3]]);
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Örneklenmiş kesitler                                                       */
 /* ------------------------------------------------------------------------ */

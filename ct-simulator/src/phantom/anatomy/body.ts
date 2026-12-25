@@ -1,10 +1,13 @@
 /**
- * Gövde duvarı (deri, deri altı yağ, kas), toraks ve batın boşlukları, diyafram kubbeleri,
- * mediasten yağı, sırt/psoas/gluteal kaslar, uyluklar, bacaklar ve kollar.
+ * Gövde duvarı (deri, deri altı yağ, kaslar), toraks ve batın boşlukları, diyafram, fissürler,
+ * psoas/gluteal kaslar, uyluklar, bacaklar ve kollar. Yüzeyler `torso`, kaslar `muscles` içindedir.
  */
-import { ell, ellipsoid, ellipsoidSection, props, structure, tube, type TubePt } from '../primitives';
-import type { PhantomConfig, Structure } from '../types';
-import { HABITUS_FAT, LUNG_TOP, TORSO_Z0, TORSO_Z1, interpTable, lungScale, obliqueY, spineY, torsoAt } from './common';
+import { ell, ellipsoid, props, smoothPath, structure, tube, type TubePt } from '../primitives';
+import { fieldShape, smooth, type FieldGrid } from '../sdf';
+import type { Paint, PaintProps, PhantomConfig, Structure } from '../types';
+import { HABITUS_FAT, TORSO_Z0, TORSO_Z1, habitusShift, interpTable, obliqueY, spineY, torsoAt } from './common';
+import { trunkPack } from './muscles';
+import { DIA_Z0, LUNG_Z1, TG, skinField, torsoSlice } from './torso';
 
 const muscleTex = { kind: 'marble' as const, amp: 0.05, scale: 3.4, seed: 151 };
 const fatTex = { kind: 'septa' as const, amp: 0.05, scale: 8, seed: 152 };
@@ -12,92 +15,52 @@ const fatTex = { kind: 'septa' as const, amp: 0.05, scale: 8, seed: 152 };
 const muscleP = (label?: string) => props('muscle', { comp: 'muscle', tex: muscleTex, ...(label ? { label } : {}) });
 
 const lungTex = { kind: 'lung' as const, amp: 0.1, scale: 2.2, seed: 11, grad: 0.0016 };
+const put = (o: Paint[], g: FieldGrid, d: Float32Array | null, off: number, p: PaintProps, extra?: Partial<Paint>) => {
+  const shape = d && fieldShape(g, d, off);
+  if (shape) o.push({ shape, p, ...extra });
+};
 
+/** Deri, deri altı yağ, kaslar, göğüs ve karın boşluğu */
 export function bodyWall(cfg: PhantomConfig): Structure[] {
   const k = HABITUS_FAT[cfg.habitus];
   const pSkin = props('skin', { comp: 'skin', label: 'deri' });
   const pFat = props('fat', { tex: fatTex, label: 'deri altı yağ' });
+  const pDeep = props('fat', { tex: { kind: 'septa', amp: 0.035, scale: 6.5, seed: 153 }, label: 'kaslar arası yağ' });
   const pMus = muscleP('gövde kasları');
-  const pPlane = props('fat', { opacity: 0.85, label: 'kaslar arası yağ' });
+  const pMed = props('fat', { tex: { kind: 'septa', amp: 0.04, scale: 5.5, seed: 21 }, label: 'mediasten yağı' });
   const pLung = props('lung', { comp: 'lung', tex: lungTex, label: 'akciğer' });
-  const pAbd = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 }, label: 'karın içi yağ' });
-  const pPelvFat = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 19 }, label: 'karın içi yağ' });
-  const out: Structure[] = [];
-  out.push(
+  const pBelly = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 }, label: 'karın içi yağ' });
+  return [
     structure('gövde duvarı', TORSO_Z0, TORSO_Z1, (z, o) => {
-      const L = torsoAt(z, k);
-      if (!L) return;
-      const e = (q: typeof L.skin, sx = 1, sy = 1, dy = 0) => ell(q.cx, q.cy + dy, q.rx * sx, q.ry * sy, 0, q.n);
-      o.push({ shape: e(L.skin), p: pSkin });
-      o.push({ shape: e(L.fat), p: pFat });
-      o.push({ shape: e(L.muscle), p: pMus });
-      // Kas katmanları arasındaki ince yağ planları (göğüs: pektoral/serratus/latissimus,
-      // batın: dış oblik / iç oblik / transversus)
-      const M = L.muscle, C = L.cavity;
-      const ring = (f: number, w: number, clip: { nx: number; ny: number; d: number }[]) => {
-        const at = (g: number) => ell(M.cx, M.cy + (C.cy - M.cy) * g, M.rx + (C.rx - M.rx) * g, M.ry + (C.ry - M.ry) * g, 0, M.n);
-        const a = at(f), b = at(f);
-        b.rx -= w;
-        b.ry -= w;
-        o.push({ shape: a, p: pPlane, clip });
-        o.push({ shape: b, p: pMus });
-      };
-      if (z > 312 && z < 500) ring(0.42 + 0.05 * Math.sin(z / 23), 1.3, [{ nx: 0, ny: -1, d: 1e9 }]);
-      if (z >= 520 && z < 770)
-        for (const f of [0.34, 0.66]) {
-          ring(f, 1, [{ nx: 1, ny: 0, d: -52 }]);
-          o.push({ shape: ell(M.cx, M.cy + (C.cy - M.cy) * f, M.rx + (C.rx - M.rx) * f, M.ry + (C.ry - M.ry) * f, 0, M.n), p: pPlane, clip: [{ nx: -1, ny: 0, d: -52 }] });
-          o.push({ shape: ell(M.cx, M.cy + (C.cy - M.cy) * f, M.rx + (C.rx - M.rx) * f - 1, M.ry + (C.ry - M.ry) * f - 1, 0, M.n), p: pMus, clip: [{ nx: -1, ny: 0, d: -52 }] });
-        }
-      // Boşluklar
-      if (z > LUNG_TOP + 0.5 && z <= 628) {
-        const f = lungScale(z);
-        o.push({ shape: e(L.cavity, f, f, (1 - f) * 16), p: pLung });
-      }
-      if (z >= 600 && z <= 920) {
-        const pel = z > 760;
-        const f = interpTable([[600, 1], [880, 1], [920, 0.6]], z, 1);
-        o.push({ shape: e(L.cavity, f, f), p: pel ? pPelvFat : pAbd });
-      }
+      const s = torsoSlice(z, cfg.arms);
+      const skin = skinField(s, cfg.habitus, habitusShift(z, k));
+      put(o, TG, skin, 0, pSkin);
+      put(o, TG, skin, 2, pFat);
+      put(o, TG, s.f, 0.4, pDeep);
+      const m = trunkPack(z, cfg.arms);
+      if (m.shape) o.push({ shape: m.shape, p: pMus, pickName: m.nameAt });
+      if (z < LUNG_Z1) {
+        put(o, TG, s.r, -1.2, pMed);
+        put(o, TG, s.lung, 0, pLung);
+      } else put(o, TG, s.r, -0.6, pBelly);
     }),
-  );
-  return out;
+  ];
 }
 
-/** Diyafram kubbeleri (karın içeriği akciğerin altında) – toraks boşluğu ile sınırlı */
-export function diaphragm(): Structure[] {
-  const pMus = props('muscle', { comp: 'muscle' });
+/** Diyafram kubbeleri: akciğer tabanını örter, altı karın yağıdır (solunumla birlikte kayar) */
+export function diaphragm(cfg: PhantomConfig): Structure[] {
+  const pMus = props('muscle', { comp: 'muscle', label: 'diyafram' });
   const pAbd = props('fatDirty', { tex: { kind: 'noise', amp: 0.02, scale: 3, seed: 9 }, label: 'karın içi yağ' });
-  const out: Structure[] = [];
-  const domes: [number, number, number][] = [
-    [-48, 0, 652],
-    [52, 4, 667],
+  const out: Structure[] = [
+    structure('diyafram', DIA_Z0, 639, (z, o) => {
+      const s = torsoSlice(z, cfg.arms);
+      put(o, TG, s.below, 0, pMus);
+      put(o, TG, s.below, 2.8 - 1.4 * smooth(580, 625, z), pAbd);
+    }),
   ];
-  for (const [x, y, zc] of domes) {
-    const outer = ellipsoidSection({ c: [x, y, zc], r: [120, 114, 156] });
-    const inner = ellipsoidSection({ c: [x, y, zc], r: [116, 110, 152] });
-    out.push(
-      structure('diyafram', outer.zMin, 640, (z, o) => {
-        const L = torsoAt(z, 1);
-        if (!L) return;
-        const cav = ell(L.cavity.cx, L.cavity.cy, L.cavity.rx + 0.5, L.cavity.ry + 0.5, 0, L.cavity.n);
-        const a = outer.at(z), b = inner.at(z);
-        if (a) o.push({ shape: a, p: pMus, within: cav });
-        if (b) o.push({ shape: b, p: pAbd, within: cav });
-      }),
-    );
-  }
-  // Krura (aortanın önünde) – arka orta hat
-  for (const s of [-1, 1]) {
-    out.push(
-      tube('diyafram krusu', [
-        [s * 14, 45, 520, 5],
-        [s * 18, 48, 560, 7],
-        [s * 16, 45, 600, 8],
-        [s * 14, 45, 640, 6],
-      ], pMus),
-    );
-  }
+  // Krura (aortanın iki yanında)
+  out.push(tube('diyafram krusu', smoothPath([[14, 26, 512, 3], [19, 30, 545, 4.6], [18, 28, 585, 6.4], [15, 24, 625, 5.6], [13, 26, 655, 3]]), pMus));
+  out.push(tube('diyafram krusu', smoothPath([[-6, 24, 508, 3.4], [-10, 28, 545, 5.4], [-10, 25, 585, 7.4], [-11, 22, 630, 6.6], [-12, 24, 672, 3.4]]), pMus));
   return out;
 }
 
@@ -110,63 +73,19 @@ function shoulderCap(cfg: PhantomConfig, s: number, layer: 'skin' | 'fat' | 'mus
   return ellipsoid(name, { c: [s * 132, 40, up ? 304 : 322], r: [58 + g, 36 + g, 40 + g], rot: [0, s * (up ? -14 : 14), 0] }, layer === 'muscle' ? muscleP() : props(layer));
 }
 
-/** Gövde ile omuz arasındaki kas köprüsü (gövde yağ halkasının yan yüzünü kapatır) */
-export function shoulderBridge(): Structure[] {
-  return [-1, 1].map((s) => ellipsoid('omuz kuşağı kasları', { c: [s * 122, 38, 306], r: [40, 27, 30] }, muscleP()));
-}
-
 /** Akciğer lob fissürleri: ince plevra çizgileri (ince kesitte seçilir) */
 export function fissures(): Structure[] {
-  const p = props('softTissue', { maskMaxW: 0.5, opacity: 0.75, label: 'akciğer fissürü (lob sınırı)' });
+  const p = props('softTissue', { maskMaxW: 0.5, opacity: 0.42, label: 'akciğer fissürü (lob sınırı)' });
   const wav = (x: number, z: number, k: number) => 5 * Math.sin(x / 21 + k) + 3 * Math.sin(z / 17 + x / 40);
   const line = (s: number, yAt: (x: number) => number, x0: number, x1: number, o: Parameters<Structure['emit']>[1]) => {
-    for (let x = x0; x < x1; x += 8) o.push({ shape: { k: 1, x0: s * x, y0: yAt(x), x1: s * (x + 8), y1: yAt(x + 8), r: 0.45 }, p });
+    for (let x = x0; x < x1; x += 6) o.push({ shape: { k: 1, x0: s * x, y0: yAt(x), x1: s * (x + 6), y1: yAt(x + 6), r: 0.42 }, p });
   };
   return [-1, 1].map((s) =>
-    structure('akciğer fissürü (lob sınırı)', 366, 566, (z, o) => {
+    structure('akciğer fissürü (lob sınırı)', 340, 578, (z, o) => {
       const y0 = obliqueY(z);
-      line(s, (x) => y0 + wav(x, z, s) - (x - 80) * 0.12, 30, 150, o);
+      line(s, (x) => y0 + wav(x, z, s) - (x - 80) * 0.12, 24, 138, o);
     }),
   );
-}
-
-export function mediastinumFat(): Structure[] {
-  const pFat = props('fat', { tex: { kind: 'noise', amp: 0.03, scale: 3, seed: 21 } });
-  const out: Structure[] = [];
-  const keys: [number, number, number, number, number][] = [
-    [284, 0, 20, 30, 40],
-    [302, 0, 20, 27, 42],
-    [322, 0, 18, 25, 44],
-    [345, 0, 14, 32, 54],
-    [370, 3, 10, 40, 60],
-    [395, 8, 6, 44, 60],
-    [420, 12, 0, 46, 58],
-    [450, 14, -4, 50, 58],
-    [480, 14, -2, 50, 54],
-    [505, 10, 4, 40, 44],
-    [522, 6, 10, 24, 28],
-  ];
-  out.push(
-    structure('mediasten', keys[0][0], keys[keys.length - 1][0], (z, o) => {
-      let i = 0;
-      while (i < keys.length - 2 && z > keys[i + 1][0]) i++;
-      const a = keys[i], b = keys[i + 1];
-      const t = Math.max(0, Math.min(1, (z - a[0]) / (b[0] - a[0])));
-      const L = (j: number) => a[j] + (b[j] - a[j]) * t;
-      o.push({ shape: ell(L(1), L(2), L(3), L(4), 0, 2.2), p: pFat });
-    }),
-  );
-  // arka mediasten (aorta/özofagus çevresi)
-  out.push(
-    structure('arka mediasten', 300, 560, (z, o) => {
-      const sy = spineY(z);
-      const f = Math.min(1, (z - 292) / 70);
-      o.push({ shape: ell(8 * f, sy - 28, 30 * f, 22 * f + 4), p: pFat });
-    }),
-  );
-  // timus yağı (ön mediasten)
-  out.push(ellipsoid('timus (yağlı involüsyon)', { c: [0, -50, 360], r: [28, 14, 36] }, pFat));
-  return out;
 }
 
 export function trunkMuscles(): Structure[] {
@@ -177,7 +96,7 @@ export function trunkMuscles(): Structure[] {
   // Paraspinal (erektör spina) – arka gövde
   for (const s of [-1, 1]) {
     const pts: TubePt[] = [];
-    for (let z = 280; z <= 790; z += 30) {
+    for (let z = 580; z <= 790; z += 30) {
       const sy = spineY(z);
       const r = interpTable([[280, 14], [330, 18], [450, 19], [560, 22], [650, 26], [740, 24], [790, 16]], z, 1);
       pts.push([s * (28 + r * 0.45), sy + 32 + r * 0.55, z, r]);
@@ -361,7 +280,8 @@ function armBones(cfg: PhantomConfig): { humerus: TubePt[]; radius: TubePt[]; ul
   return { humerus, radius, ulna };
 }
 
-export function arms(cfg: PhantomConfig): Structure[] {
+/** Kol: yumuşak doku gövdeden önce, kemikler gövdeden sonra boyanır (omuzda gövde kolu örter) */
+export function arms(cfg: PhantomConfig, layer: 'soft' | 'bone'): Structure[] {
   const k = HABITUS_FAT[cfg.habitus];
   const pSkin = props('skin', { comp: 'skin' });
   const pFat = props('fat', { tex: fatTex });
@@ -380,15 +300,20 @@ export function arms(cfg: PhantomConfig): Structure[] {
       const r = q[3] - 10 + fat + 2;
       return [s * q[0], q[1] + (q[3] - r) * (cfg.arms === 'down' ? 1 : 0.3), q[2], r];
     });
-    out.push(shoulderCap(cfg, s, 'skin'));
-    out.push(tube('deri', skinPts, pSkin));
-    out.push(shoulderCap(cfg, s, 'fat'));
-    out.push(tube('deri altı yağ', skinPts.map((q): TubePt => [q[0], q[1], q[2], q[3] - 2]), pFat));
-    out.push(shoulderCap(cfg, s, 'muscle'));
-    out.push(tube('kol kasları', mir(path, 1, -10), pMus));
+    if (layer === 'soft') {
+      out.push(shoulderCap(cfg, s, 'skin'));
+      out.push(tube('deri', skinPts, pSkin));
+      out.push(shoulderCap(cfg, s, 'fat'));
+      out.push(tube('deri altı yağ', skinPts.map((q): TubePt => [q[0], q[1], q[2], q[3] - 2]), pFat));
+      out.push(shoulderCap(cfg, s, 'muscle'));
+      out.push(tube('kol kasları', mir(path, 1, -10), pMus));
+      continue;
+    }
     out.push(tube('humerus', mir(bones.humerus), pCort, { lumen: [pMarrow, 3.5] }));
     out.push(tube('radius', mir(bones.radius), pCort, { lumen: [pTrab, 2] }));
     out.push(tube('ulna', mir(bones.ulna), pCort, { lumen: [pTrab, 2] }));
   }
+  // kollar yukarıdayken omuzu gövde yüzeyi içerir
+  if (layer === 'soft' && cfg.arms === 'up') return out.map((q) => ({ ...q, zMax: Math.min(q.zMax, 286) }));
   return out;
 }

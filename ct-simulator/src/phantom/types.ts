@@ -102,6 +102,10 @@ export interface Paint {
   shape: Shape2D;
   p: PaintProps;
   clip?: HalfPlane[];
+  /** Birden çok şeklin birleşimi tek boya olarak çizilir (`shape` yok sayılır); ek yerlerinde iz kalmaz */
+  group?: { shape: Shape2D; clip?: HalfPlane[] }[];
+  /** `group` birleşiminden çıkarılan bölge (ör. bronş lümeni) */
+  hole?: { shape: Shape2D; clip?: HalfPlane[] }[];
   /** yalnızca bu (süper)elipsin içinde çiz */
   within?: EllShape;
   /** piksel başına doku seçici (ör. korteks kıvrımları); null → boyama yapılmaz */

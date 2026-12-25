@@ -5,7 +5,7 @@
  * boyunca kısmi hacim etkisi modellenir.
  */
 import { fbm3, valueNoise3 } from '../sim/noise3';
-import { TABLE_TOP_Y, type BlobShape, type EllShape, type FieldShape, type Paint, type SegShape, type Structure, type Texture } from './types';
+import { TABLE_TOP_Y, type BlobShape, type EllShape, type FieldShape, type Paint, type SegShape, type Shape2D, type Structure, type Texture } from './types';
 
 export interface Grid {
   n: number;
@@ -344,10 +344,73 @@ function covField(sh: FieldShape, cov: Float32Array, i0: number, i1: number, j0:
 
 const covOut = { cov: covBuf, i0: 0, i1: 0, j0: 0, j1: 0 };
 
+let accBuf = new Float32Array(1 << 16);
+let holeBuf = new Float32Array(1 << 16);
+/** Birleşim: piksel başına en büyük kaplama */
+function groupCoverage(list: NonNullable<Paint['group']>, g: Grid, hole?: Paint['hole']): typeof covOut | null {
+  if (hole?.length) {
+    const h = groupCoverage(hole, g);
+    if (h) {
+      const { i0, i1, j0, j1 } = h, w = i1 - i0 + 1, n = w * (j1 - j0 + 1);
+      if (holeBuf.length < n) holeBuf = new Float32Array(n);
+      holeBuf.set(h.cov.subarray(0, n));
+      const c = groupCoverage(list, g);
+      if (!c) return null;
+      const cw = c.i1 - c.i0 + 1;
+      for (let j = Math.max(j0, c.j0); j <= Math.min(j1, c.j1); j++)
+        for (let i = Math.max(i0, c.i0); i <= Math.min(i1, c.i1); i++) {
+          const k = (j - c.j0) * cw + i - c.i0;
+          c.cov[k] = Math.max(0, c.cov[k] - holeBuf[(j - j0) * w + i - i0]);
+        }
+      return c;
+    }
+  }
+  const n = g.n, inv = 1 / g.dx;
+  if (accBuf.length < n * n) accBuf = new Float32Array(n * n);
+  const acc = accBuf;
+  let a0 = n, a1 = -1, b0 = n, b1 = -1;
+  for (const q of list) {
+    const cv = shapeCoverage(q.shape, g);
+    if (!cv) continue;
+    const { cov, i0, i1, j0, j1 } = cv, clip = q.clip;
+    if (i0 < a0) a0 = i0;
+    if (i1 > a1) a1 = i1;
+    if (j0 < b0) b0 = j0;
+    if (j1 > b1) b1 = j1;
+    for (let j = j0, k = 0; j <= j1; j++) {
+      const y = g.y0 + j * g.dx;
+      for (let i = i0; i <= i1; i++, k++) {
+        let a = cov[k];
+        if (a <= 0) continue;
+        if (clip) {
+          const x = g.x0 + i * g.dx;
+          for (const h of clip) {
+            const ca = 0.5 - (h.nx * x + h.ny * y - h.d) * inv;
+            if (ca < 1) a *= ca <= 0 ? 0 : ca;
+          }
+        }
+        if (a > acc[j * n + i]) acc[j * n + i] = a;
+      }
+    }
+  }
+  if (a1 < a0) return null;
+  const bw = a1 - a0 + 1, cov = ensureCov(bw * (b1 - b0 + 1));
+  for (let j = b0; j <= b1; j++) {
+    cov.set(acc.subarray(j * n + a0, j * n + a1 + 1), (j - b0) * bw);
+    acc.fill(0, j * n + a0, j * n + a1 + 1);
+  }
+  covOut.cov = cov;
+  covOut.i0 = a0; covOut.i1 = a1; covOut.j0 = b0; covOut.j1 = b1;
+  return covOut;
+}
+
 /** Boyanın sınır kutusu ve kaplama haritası (paylaşılan tampon; bir sonraki çağrıya kadar geçerli). */
 export function paintCoverage(P: Paint, g: Grid): typeof covOut | null {
+  return P.group ? groupCoverage(P.group, g, P.hole) : shapeCoverage(P.shape, g);
+}
+
+function shapeCoverage(sh: Shape2D, g: Grid): typeof covOut | null {
   const n = g.n, x0 = g.x0, y0 = g.y0, inv = 1 / g.dx;
-  const sh = P.shape;
   let xmin: number, xmax: number, ymin: number, ymax: number;
   if (sh.k === 0) {
     let ex: number, ey: number;

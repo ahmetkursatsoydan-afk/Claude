@@ -1,0 +1,354 @@
+/**
+ * Gövde kasları: fasya ile göğüs kafesi / karın boşluğu arasındaki duvar, her kasın kendi
+ * tohum alanına göre paylaştırılır. Komşu kaslar arasında ince yağ düzlemi kalır; hiçbir kasın
+ * ulaşmadığı yerler (koltuk altı, kas araları) yağdır.
+ */
+import { bump, clamp, cone, elli, elli2, fieldShape, line2, pathNear, pchip, smax, smooth } from '../sdf';
+import type { FieldShape } from '../types';
+import { spineY, torsoAt, type Vertebra } from './common';
+import { MID, RIBS, TG, at, cageCy, torsoSlice, type Arms, type TorsoSlice } from './torso';
+
+/** Düğüm: x = |x|, f = fasyaya, r = kafes iç yüzüne uzaklık, phi = arka orta hattan açı (derece) */
+export interface Node {
+  x: number;
+  y: number;
+  f: number;
+  r: number;
+  phi: number;
+}
+export type SeedFn = (p: Node) => number;
+export interface Seed {
+  name: string;
+  z0: number;
+  z1: number;
+  at: (z: number) => SeedFn;
+}
+
+const lens = (t: number) => Math.sqrt(Math.max(0, 1 - t * t));
+/** Kasın alt/üst ucunda kalınlığın sönümü */
+const ends = (z: number, z0: number, z1: number, a: number, b: number) => Math.sqrt(clamp(Math.min((z - z0) / a, (z1 - z) / b), 0, 1));
+
+/* ------------------------------------------------------------------------ */
+/* Kürek kemiği (kesit düzleminde: iç kenar M, orta K, dış kenar L)             */
+/* ------------------------------------------------------------------------ */
+
+const SCAP: Record<Arms, { tab: (z: number, c?: number) => number; z0: number; z1: number }> = {
+  up: {
+    tab: pchip([
+      [296, 66, 92, 104, 76, 137, 48],
+      [330, 70, 98, 108, 80, 139, 49],
+      [360, 78, 99, 111, 83, 138, 56],
+      [400, 92, 96, 115, 86, 133, 69],
+      [440, 109, 90, 120, 84, 127, 77],
+      [460, 119, 84, 121, 82.5, 123, 81],
+    ]),
+    z0: 296,
+    z1: 460,
+  },
+  down: {
+    tab: pchip([
+      [306, 58, 97, 100, 78, 137, 50],
+      [340, 60, 102, 98, 86, 131, 60],
+      [380, 63, 103, 92, 95, 115, 80],
+      [420, 68, 102, 82, 98, 95, 92],
+      [446, 76, 100, 79, 99, 82, 98],
+    ]),
+    z0: 306,
+    z1: 446,
+  },
+};
+export function scapLine(z: number, arms: Arms): { M: [number, number]; K: [number, number]; L: [number, number] } | null {
+  const s = SCAP[arms];
+  if (z < s.z0 || z > s.z1) return null;
+  return { M: [s.tab(z, 1), s.tab(z, 2)], K: [s.tab(z, 3), s.tab(z, 4)], L: [s.tab(z, 5), s.tab(z, 6)] };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Göğüs ve omuz kuşağı                                                       */
+/* ------------------------------------------------------------------------ */
+
+const PEC_L = pchip([[300, 122], [318, 134], [335, 144], [350, 138], [366, 127], [386, 117], [420, 103], [450, 86], [486, 52]]);
+const PMIN = pchip([[314, 30, 90, 6], [345, 17, 107, 10], [368, 10.5, 121, 13], [400, 9.4, 131, 12]]);
+const SERR = pchip([[322, 34, 104], [380, 40, 119], [430, 54, 123], [480, 74, 121], [506, 88, 112]]);
+const LAT_UP = pchip([[348, 64, 82, 7], [380, 52, 92, 13], [410, 43, 97, 12], [440, 35, 98, 11], [480, 25, 95, 9.5], [520, 19, 87, 8.5], [565, 16, 77, 7], [610, 15, 63, 5], [655, 17, 46, 3]]);
+const TRAP = pchip([[200, 26, 7], [250, 52, 10], [285, 104, 12], [300, 116, 10], [320, 100, 9], [350, 82, 8], [380, 68, 7.5], [420, 52, 6.5], [460, 36, 5.5], [500, 20, 4.5], [530, 8, 2.5]]);
+const TERES: Record<Arms, number[][]> = {
+  up: [[118, 86, 452, 7], [131, 77, 412, 11.5], [143, 62, 372, 12], [150, 42, 338, 9]],
+  down: [[80, 100, 446, 7], [102, 91, 412, 12], [124, 74, 376, 12.5], [146, 46, 344, 9]],
+};
+
+/** Kesitte paylaşılan ölçüler */
+const backY = (z: number) => {
+  const m = torsoAt(z, 1)!.muscle;
+  return m.cy + m.ry;
+};
+
+const chest = (arms: Arms): Seed[] => [
+  {
+    // üst lifler köprücük kemiğinden, alt lifler göğüs kemiğinden başlar
+    name: 'büyük göğüs kası (pektoralis major)', z0: 298, z1: 486,
+    at: (z) => {
+      const xm = 11 + 40 * (1 - smooth(300, 326, z)), xl = PEC_L(z), T = 14.5 * ends(z, 298, 486, 34, 70), c = (xm + xl) / 2, h = (xl - xm) / 2 + 9;
+      return (p) => (p.y > 14 ? 30 : Math.max(p.f, -p.f - T * lens((p.x - c) / h), xm - p.x));
+    },
+  },
+  {
+    name: 'küçük göğüs kası (pektoralis minör)', z0: 314, z1: 402,
+    at: (z) => {
+      const r0 = PMIN(z, 1), c = PMIN(z, 2), w = PMIN(z, 3), T = 8.5 * ends(z, 314, 402, 8, 26);
+      return (p) => {
+        const l = lens((p.phi - c) / (w * 1.15));
+        return l <= 0 ? 20 : Math.max(r0 - p.r, p.r - r0 - T * l);
+      };
+    },
+  },
+  {
+    name: 'serratus anterior', z0: 322, z1: 506,
+    at: (z) => {
+      const a = SERR(z, 1), b = SERR(z, 2), c = (a + b) / 2, w = (b - a) / 2, e = ends(z, 322, 506, 16, 40);
+      return (p) => {
+        const l = lens((p.phi - c) / w);
+        if (l <= 0) return 20;
+        // kaburgalara dişli tutunma; kürek kemiğinin altında incelir
+        const T = 9 * e * l * (0.84 + 0.16 * Math.cos((z + 0.55 * p.phi) / 3.9)) * (0.58 + 0.42 * smooth(58, 78, p.phi));
+        return Math.max(8.8 - p.r, p.r - 8.8 - T);
+      };
+    },
+  },
+  {
+    name: 'latissimus dorsi (geniş sırt kası)', z0: 346, z1: 655,
+    at: (z) => {
+      const a = LAT_UP(z, 1), b = LAT_UP(z, 2), T = LAT_UP(z, 3) * ends(z, 346, 655, 14, 60), c = a + (b - a) * 0.62;
+      return (p) => {
+        const t = p.phi < c ? (p.phi - c) / (c - a) : (p.phi - c) / (b - c);
+        const l = p.phi < c ? Math.max(0, 1 - t * t * t * t * 0.4 - 0.6 * t * t) : lens(t);
+        return l <= 0 ? 20 : Math.max(p.f, -p.f - T * l);
+      };
+    },
+  },
+  {
+    name: 'teres major', z0: 325, z1: 460,
+    at: (z) => {
+      const s = pathNear(TERES[arms], z, 8);
+      return (p) => {
+        let d = 20;
+        for (const q of s) d = Math.min(d, cone(p.x, p.y, z, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]));
+        return d;
+      };
+    },
+  },
+  {
+    name: 'trapezius', z0: 200, z1: 530,
+    at: (z) => {
+      const X = TRAP(z, 1), T = TRAP(z, 2), cy = torsoAt(Math.max(206, z), 1)!.muscle.cy;
+      return (p) => {
+        if (p.y < cy - 10 && z > 296) return 20;
+        const t = p.x / X;
+        return t >= 1 ? 20 : Math.max(p.f, -p.f - T * Math.sqrt(1 - t * t * t * t), 1.4 - p.x);
+      };
+    },
+  },
+  {
+    name: 'romboid kaslar', z0: 316, z1: 438,
+    at: (z) => {
+      const T = 7 * ends(z, 316, 438, 14, 24), s = scapLine(clamp(z, 307, 445), arms)!, d0 = TRAP(z, 2) + 1;
+      // trapeziusun altından kürek kemiğinin iç kenarına: derinlik fasyadan ölçülür
+      const dm = Math.max(d0, -at(torsoSlice(z, arms).f, s.M[0], s.M[1]) - T / 2);
+      return (p) => {
+        const t = clamp((p.x - 5) / (s.M[0] - 5), 0, 1), d = d0 + (dm - d0) * t * t;
+        return Math.max(d + p.f, -p.f - d - T, 5 - p.x, p.x - s.M[0] + 1);
+      };
+    },
+  },
+  {
+    name: 'subskapularis', z0: 298, z1: 446,
+    at: (z) => {
+      const s = scapLine(clamp(z, 307, 445), arms)!, e = ends(z, 298, 446, 12, 60), h = z < 330 ? smooth(298, 330, z) : 1;
+      return (p) => Math.min(line2(p.x, p.y, s.M[0] + 1, s.M[1] - 8 * e, s.K[0] - 4, s.K[1] - 10 * e, 4 * e, 10 * e), line2(p.x, p.y, s.K[0] - 4, s.K[1] - 10 * e, s.L[0] + 2 * h, s.L[1] - 11 * e, 10 * e, 9 * e));
+    },
+  },
+  {
+    name: 'infraspinatus', z0: 314, z1: 442,
+    at: (z) => {
+      const s = scapLine(clamp(z, 307, 445), arms)!, e = ends(z, 314, 442, 10, 50);
+      return (p) => Math.min(line2(p.x, p.y, s.M[0] + 5, s.M[1] + 5 * e, s.K[0] + 4, s.K[1] + 9 * e, 4 * e, 10 * e), line2(p.x, p.y, s.K[0] + 4, s.K[1] + 9 * e, s.L[0] + 4, s.L[1] + 9 * e, 10 * e, 7 * e));
+    },
+  },
+  {
+    name: 'teres minör', z0: 322, z1: 396,
+    at: (z) => {
+      const s = scapLine(z, arms)!, e = ends(z, 322, 396, 16, 24);
+      return (p) => elli2(p.x, p.y, s.L[0] + 8, s.L[1] + 6, 7.5 * e, 7 * e);
+    },
+  },
+  {
+    name: 'supraspinatus', z0: 282, z1: 318,
+    at: (z) => {
+      const e = ends(z, 282, 318, 12, 9), dy = arms === 'up' ? 0 : 1;
+      return (p) => Math.min(line2(p.x, p.y, 78, 93 + dy, 112, 74 + dy, 8 * e, 12 * e), line2(p.x, p.y, 112, 74 + dy, 150, 44 + dy, 12 * e, 6 * e));
+    },
+  },
+  {
+    name: 'deltoid (omuz kası)', z0: 262, z1: 356,
+    at: (z) => {
+      const zc = arms === 'up' ? 304 : 322;
+      return (p) => Math.max(elli(p.x, p.y, z, 166, 40, zc, 46, 45, 58), -elli(p.x, p.y, z, 164, 39, zc + 3, 32, 31, 33), 132 - p.x);
+    },
+  },
+  {
+    name: 'kol kasları', z0: 262, z1: 352,
+    at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x),
+  },
+  {
+    name: 'sırt kasları (erektör spina)', z0: 268, z1: 590,
+    at: (z) => {
+      const y = backY(z) - TRAP(z, 2) - 7 * ends(z, 312, 440, 16, 24) - 1, g = smooth(440, 560, z);
+      return (p) => elli2(p.x, p.y, 12, y - 7, 10 + 2 * g, 15 + 4 * g);
+    },
+  },
+  {
+    name: 'sırt kasları (erektör spina)', z0: 268, z1: 590,
+    at: (z) => {
+      const y = backY(z) - TRAP(z, 2) - 7 * ends(z, 312, 440, 16, 24) - 1, g = smooth(440, 560, z);
+      return (p) => elli2(p.x, p.y, 30 + 2 * g, y - 7 - 2 * g, 13 + 3 * g, 13 + 5 * g);
+    },
+  },
+  {
+    name: 'sırt kasları (erektör spina)', z0: 300, z1: 590,
+    at: (z) => {
+      const y = backY(z) - TRAP(z, 2) - 7 * ends(z, 312, 440, 16, 24) - 1, g = smooth(440, 560, z), e = ends(z, 300, 600, 40, 10);
+      return (p) => elli2(p.x, p.y, 49 + 6 * g, y - 10 - 2 * g, (12 + 3 * g) * e, (11 + 5 * g) * e);
+    },
+  },
+  {
+    name: 'kaburgalar arası kaslar (interkostal)', z0: 294, z1: 600,
+    at: (z) => {
+      // her açıda birinci kaburganın altı ile on ikinci kaburganın üstü arası
+      const top = new Float32Array(182), bot = new Float32Array(182);
+      for (let k = 0; k < 182; k++) {
+        let a = 1e9, b = -1e9;
+        for (const q of RIBS) {
+          const v = q.z[Math.min(k, q.cart)];
+          if (k > q.cart + 3 || Number.isNaN(v)) continue;
+          a = Math.min(a, v);
+          b = Math.max(b, v);
+        }
+        top[k] = a;
+        bot[k] = b;
+      }
+      return (p) => {
+        const k = clamp(p.phi, 12, 169) | 0;
+        return Math.max(1.3 - p.r, p.r - 7.9, (top[k] - z) * 0.8, (z - bot[k]) * 0.8, 11 - p.phi, p.phi - 166);
+      };
+    },
+  },
+];
+
+/* ------------------------------------------------------------------------ */
+/* Karın duvarı ve bel                                                        */
+/* ------------------------------------------------------------------------ */
+
+const RECT = pchip([[462, 40, 5], [500, 60, 9], [560, 68, 10.5], [640, 68, 11], [720, 66, 11], [790, 56, 11], [850, 42, 11.5], [894, 26, 10]]);
+/** Kaburga yayının (alt sınır) açıya göre yüksekliği */
+const MARGIN = new Float32Array(182);
+for (let k = 0; k < 182; k++) {
+  let b = 0;
+  for (const q of RIBS) if (k <= q.cart && !Number.isNaN(q.z[k])) b = Math.max(b, q.z[k]);
+  MARGIN[k] = k > 150 ? Math.min(b, 500) : b;
+}
+const OBL = pchip([[470, 74, 118], [520, 62, 126], [560, 55, 132], [610, 50, 138], [700, 48, 140], [760, 52, 142], [800, 60, 146], [850, 80, 150]]);
+
+const wall: Seed[] = [
+  {
+    name: 'rektus abdominis (düz karın kası)', z0: 462, z1: 894,
+    at: (z) => {
+      const X = RECT(z, 1), T = RECT(z, 2) * ends(z, 462, 894, 20, 12), cy = cageCy(z);
+      return (p) => (p.y > cy - 14 ? 30 : Math.max(p.f, -p.f - T * Math.sqrt(Math.max(0, 1 - Math.pow((p.x - X * 0.46) / (X * 0.58), 4))), 1.6 - p.x));
+    },
+  },
+  ...([
+    ['dış oblik karın kası', 0.17, 0.16, 0],
+    ['iç oblik karın kası', 0.55, 0.21, -9],
+    ['transversus abdominis (enine karın kası)', 0.88, 0.12, -11],
+  ] as const).map(([name, q, w, back]): Seed => ({
+    name, z0: q < 0.3 ? 470 : 500, z1: q < 0.3 ? 800 : 862,
+    at: (z) => {
+      const a = OBL(z, 1) + back, b = OBL(z, 2), X = RECT(clamp(z, 500, 880), 1) + 5, cy = cageCy(z), outer = q < 0.3;
+      const e = ends(z, 470, outer ? 800 : 862, outer ? 24 : 1, 30);
+      return (p) => {
+        const W = p.r - p.f;
+        if (W <= 0.5) return 20;
+        const m = MARGIN[clamp(p.phi, 0, 181) | 0];
+        // kaburgaların üstünde yalnızca dış oblik vardır ve kaburgaların dışını örter
+        const s = smooth(m - 2, m + 16, z);
+        if (!outer && s <= 0) return 20;
+        let d = (Math.abs(-p.f / W - q) - w) * W;
+        if (outer && s < 1) d = d * s + (1 - s) * Math.max(8.8 - p.r, p.f, -p.f - 9);
+        else if (!outer) d += (1 - s) * 8;
+        const ant = p.y < cy ? X - p.x : -20;
+        return Math.max(d + (1 - e) * 8, (a - p.phi) * 1.4, ant * 0.8, p.phi - b - 12);
+      };
+    },
+  })),
+];
+
+/* ------------------------------------------------------------------------ */
+/* Paketleme                                                                 */
+/* ------------------------------------------------------------------------ */
+
+const packs = new Map<string, { shape: FieldShape | null; nameAt: (x: number, y: number) => string }>();
+
+export function trunkPack(z: number, arms: Arms, extra?: (z: number) => Seed[]): { shape: FieldShape | null; nameAt: (x: number, y: number) => string; s: TorsoSlice } {
+  const s = torsoSlice(z, arms);
+  const key = arms + z.toFixed(3);
+  const hit = packs.get(key);
+  if (hit) return { ...hit, s };
+  const list = [...chest(arms), ...wall, ...(extra?.(z) ?? [])].filter((q) => z > q.z0 && z < q.z1);
+  const fn = list.map((q) => q.at(z));
+  const { nx: NX, ny: NY, h, y0 } = TG;
+  const d = new Float32Array(NX * NY), who = new Uint8Array(NX * NY), cy = cageCy(z);
+  const p: Node = { x: 0, y: 0, f: 0, r: 0, phi: 0 };
+  for (let b = 0; b < NY; b++) {
+    const y = y0 + b * h, m = b * NX + MID;
+    for (let a = 0; a <= MID; a++) {
+      const i = m + a;
+      // zarf: fasyanın içi, kafesin, kaburga ve kıkırdakların dışı
+      const e = Math.max(s.f[i] + 0.3, 1.1 - s.r[i], 0.9 - s.bone[i], 0.9 - s.cart[i]);
+      let v = e, w = 0;
+      if (e < 3) {
+        p.x = a * h;
+        p.y = y;
+        p.f = s.f[i];
+        p.r = s.r[i];
+        p.phi = (Math.atan2(p.x, y - cy) * 180) / Math.PI;
+        let q0 = 1e9, q1 = 1e9;
+        for (let k = 0; k < fn.length; k++) {
+          const q = fn[k](p);
+          if (q < q0) {
+            q1 = q0;
+            q0 = q;
+            w = k;
+          } else if (q < q1) q1 = q;
+        }
+        // komşu kaslar arasında ~1,3 mm yağ düzlemi
+        v = Math.max(e, q0, (1.3 - (q1 - q0)) / 2);
+      }
+      d[i] = d[m - a] = v;
+      who[i] = who[m - a] = w;
+    }
+  }
+  const out = {
+    shape: fieldShape(TG, d),
+    nameAt: (x: number, y: number) => {
+      const a = clamp(Math.round((x - TG.x0) / h), 0, NX - 1), b = clamp(Math.round((y - y0) / h), 0, NY - 1);
+      return list[who[b * NX + a]]?.name ?? 'gövde kasları';
+    },
+  };
+  packs.set(key, out);
+  if (packs.size > 16) packs.delete(packs.keys().next().value!);
+  return { ...out, s };
+}
+void bump;
+void smax;
+void spineY;
+export type { Vertebra };

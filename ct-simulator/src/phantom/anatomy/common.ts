@@ -3,6 +3,7 @@
  * vücut yapısına (habitus) bağlı ölçekleme.
  * Tüm ölçüler mm; z verteksten kaudale, y posteriora, x hastanın soluna pozitif.
  */
+import { pchip } from '../sdf';
 import type { PhantomConfig } from '../types';
 import { TABLE_TOP_Y } from '../types';
 
@@ -66,20 +67,27 @@ function interpTable(tab: number[][], z: number, col: number): number {
 const SPINE_Y = [
   [150, 28],
   [185, 30],
-  [240, 36],
-  [275, 48],
-  [295, 58],
-  [360, 72],
-  [450, 78],
-  [520, 76],
-  [580, 68],
-  [610, 62],
-  [670, 52],
-  [730, 52],
-  [770, 60],
+  [215, 32],
+  [240, 34],
+  [275, 42],
+  [295, 48],
+  [330, 53.5],
+  [360, 57],
+  [410, 60],
+  [450, 61],
+  [500, 60.5],
+  [540, 58],
+  [580, 53],
+  [610, 48],
+  [640, 43.5],
+  [670, 41],
+  [700, 40.5],
+  [730, 42],
+  [770, 50],
 ];
+const spineCurve = pchip(SPINE_Y);
 export function spineY(z: number): number {
-  return interpTable(SPINE_Y, z, 1);
+  return spineCurve(z);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -182,18 +190,16 @@ export function torsoAt(z: number, fatScale: number): TorsoLayers | null {
   return { skin, fat, muscle, cavity, backY: skin.cy + skin.ry, antY: skin.cy - skin.ry };
 }
 
-/** Akciğerin üst kısmında toraks boşluğuna göre ölçek (0 = apeks tepesi, 1 = tam genişlik). */
-export const LUNG_TOP = 290;
-export function lungScale(z: number): number {
-  if (z >= 400) return 1;
-  if (z <= LUNG_TOP) return 0;
-  const t = (z - LUNG_TOP) / (400 - LUNG_TOP);
-  return Math.sqrt(1 - (1 - t) * (1 - t));
+/** Kalın sırt yağında kaslar ve organlar masadan bu kadar öne kayar (orta yapıda 0). */
+export function habitusShift(z: number, k: number): number {
+  if (k === 1) return 0;
+  const a = torsoAt(z, k), b = torsoAt(z, 1);
+  return a && b ? (a.muscle.cy - b.muscle.cy) * Math.min(1, Math.max(0, (z - 260) / 50)) : 0;
 }
 
 /** Oblik fissürün y konumu: arkada T4 düzeyinden önde diyaframa iner. */
 export function obliqueY(z: number): number {
-  return 74 - (z - 366) * 0.74;
+  return 74 - (z - 358) * 0.7;
 }
 
 /** Superelips sınırında açıyla nokta (φ: 0 = +x, π/2 = +y posterior). */

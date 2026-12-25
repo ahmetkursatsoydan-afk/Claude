@@ -248,6 +248,9 @@ export interface TubeOpts {
   maxElong?: number;
 }
 
+/** Ardışık parçalar bu kadar (mm) üst üste biner; ek yerinde kısmi kaplamadan çatlak kalmaz. */
+const LAP = 0.7;
+
 /** Bir tüpün z düzlemindeki kesitlerini üretir (yarıçap ofseti ile). */
 export function tubeSections(pts: TubePt[], z: number, rOffset: number, out: Shape2D[], clips: (HalfPlane[] | undefined)[], caps = true, maxElong = 8): void {
   const n = pts.length;
@@ -279,7 +282,7 @@ export function tubeSections(pts: TubePt[], z: number, rOffset: number, out: Sha
       // Uç kapak düzlemleri (eksene dik) ∩ z düzlemi → ŭ·P ∈ [sA, sB]
       const sA = ux * a[0] + uy * a[1] - ((z - a[2]) * sz) / hl;
       const sB = ux * b[0] + uy * b[1] - ((z - b[2]) * sz) / hl;
-      const lo = Math.min(sA, sB), hi = Math.max(sA, sB);
+      const lo = Math.min(sA, sB) - LAP, hi = Math.max(sA, sB) + LAP;
       const sC = ux * cx + uy * cy;
       const e0 = Math.max(lo, sC - major), e1 = Math.min(hi, sC + major);
       if (e1 <= e0) continue;
@@ -304,8 +307,8 @@ export function tubeSections(pts: TubePt[], z: number, rOffset: number, out: Sha
       e.by0 = Math.min(a[1], b[1]) - rmax; e.by1 = Math.max(a[1], b[1]) + rmax;
       out.push(e);
       clips.push([
-        { nx: -ux, ny: -uy, d: -(ux * a[0] + uy * a[1]) },
-        { nx: ux, ny: uy, d: ux * b[0] + uy * b[1] },
+        { nx: -ux, ny: -uy, d: -(ux * a[0] + uy * a[1]) + LAP },
+        { nx: ux, ny: uy, d: ux * b[0] + uy * b[1] + LAP },
       ]);
     }
   }
@@ -370,15 +373,28 @@ export function tubeTree(name: string, segs: { pts: TubePt[]; lumen?: number }[]
   const clips: (HalfPlane[] | undefined)[] = [];
   return structure(name, zMin, zMax, (z, out) => {
     const list = buckets[Math.max(0, Math.min(buckets.length - 1, Math.floor((z - zMin) / B)))];
-    for (const pass of lumen ? [0, 1] : [0])
+    // bütün dallar tek boya: maske uygulanan dokuda parça ekleri çatlak bırakmaz
+    const collect = (inner: boolean) => {
+      const group: NonNullable<Paint['group']> = [];
       for (const i of list) {
         const s = segs[i];
-        if (pass && !s.lumen) continue;
+        if (inner && !s.lumen) continue;
         shapes.length = 0;
         clips.length = 0;
-        tubeSections(s.pts, z, pass ? -s.lumen! : 0, shapes, clips);
-        for (let k = 0; k < shapes.length; k++) out.push({ shape: shapes[k], p: pass ? lumen! : p, clip: clips[k] });
+        tubeSections(s.pts, z, inner ? -s.lumen! : 0, shapes, clips);
+        for (let k = 0; k < shapes.length; k++) group.push({ shape: shapes[k], clip: clips[k] });
       }
+      return group;
+    };
+    const wall = collect(false);
+    if (!wall.length) return;
+    if (!lumen) {
+      out.push({ shape: wall[0].shape, group: wall, p });
+      return;
+    }
+    // önce bütün tüp hava, sonra lümeni çıkarılmış duvar: maske ikisinde de akciğeri görür
+    out.push({ shape: wall[0].shape, group: wall, p: lumen });
+    out.push({ shape: wall[0].shape, group: wall, hole: collect(true), p });
   });
 }
 
