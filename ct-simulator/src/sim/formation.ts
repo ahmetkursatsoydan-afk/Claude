@@ -11,6 +11,7 @@ import { applyBhc, transmissionE } from './poly';
 import { channelMassAtten } from '../physics/materials';
 import { SFOV_MM, type SliceRequest, type SliceStats } from './protocol';
 import { iterativeRecon, OVER, type IterOptions, type IterResult } from './iterative';
+import { restoreMetal } from './mar';
 
 export interface FormationRequest {
   req: SliceRequest;
@@ -156,15 +157,15 @@ export function computeFormation(model: PhantomModel, fr: FormationRequest, acce
   else backproject(cap.q!, rgeo, rg, muImg);
   const fbpHU = new Float32Array(N);
   for (let i = 0; i < N; i++) fbpHU[i] = toHU(muImg[i]);
-  if (cap.q0) {
-    // MAR: metal pikselleri MAR öncesi görüntüden geri konur (klinik uygulama gibi)
-    const mu0 = new Float32Array(N);
-    backproject(cap.q0, rgeo, rg, mu0);
-    for (let i = 0; i < N; i++) {
-      const h0 = toHU(mu0[i]);
-      if (h0 > 2600) fbpHU[i] = h0;
-    }
-  }
+  // MAR: metal, MAR öncesi veriden geri konur (klinik uygulama gibi)
+  if (cap.q0)
+    for (const b of cap.metalBoxes!)
+      restoreMetal(fbpHU, rg, b, (g) => {
+        const o = new Float32Array(g.m * g.m);
+        backproject(cap.q0!, rgeo, g, o);
+        for (let i = 0; i < o.length; i++) o[i] = toHU(o[i]);
+        return o;
+      });
   mask(fbpHU);
   const bpRaw = new Float32Array(N);
   backproject(cap.p!, rgeo, rg, bpRaw);
@@ -204,7 +205,7 @@ export function computeFormation(model: PhantomModel, fr: FormationRequest, acce
     expected: cap.expected!,
     counts: cap.counts!,
     raw: cap.raw!,
-    p: cap.p!,
+    p: cap.pMar ?? cap.p!,
     q: cap.q!,
     n0: cap.n0!,
     fbpHU,

@@ -15,7 +15,7 @@ import { buildPolyModel, applyBhc, polyEval, type PolyModel } from './poly';
 import { projectJoseph, backproject, type ProjGeom, type ReconGrid } from './projector';
 import { filterSinogram, filterSinogramUp } from './fbp';
 import { adaptiveSinoFilter, estimateNoise, irImageDomain } from './ir';
-import { inpaintTrace, metalTrace } from './mar';
+import { reduceMetal, restoreMetal, type MetalResult } from './mar';
 import { Rng, hashSeed } from './rng';
 import { PHANTOM_GRID_MM, QUALITY, SFOV_MM, SOURCE_DET_MM, SOURCE_ISO_MM, type SliceRequest, type SliceResult } from './protocol';
 
@@ -182,6 +182,9 @@ export interface SliceCapture {
   raw?: Float32Array;
   /** rekonstrüksiyon girdisi: BHC + foton açlığı düzeltmesi sonrası (rgeo) */
   p?: Float32Array;
+  /** MAR uygulandıysa: metal izi düzeltilmiş rekonstrüksiyon girdisi */
+  pMar?: Float32Array;
+  metalBoxes?: MetalResult['boxes'];
   /** istatistiksel ağırlıklar (etkin NEQ, rgeo) */
   w?: Float32Array;
   /** filtrelenmiş sinogram (rgeo; MAR uygulandıysa iz enterpolasyonu sonrası) */
@@ -522,6 +525,7 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
   // --- rekonstrüksiyon
   const kernel = KERNELS[req.kernel];
   if (req.recon === 'IR') adaptiveSinoFilter(pr, wr, rgeo.nv, nb, 0.3 + 0.12 * req.irLevel);
+  const muRef = poly.muRef;
   const m = req.matrix;
   const rg: ReconGrid = { m, pix: req.dfov / m, cx: req.reconCx, cy: req.reconCy };
   const keepQ = !!cap || !!req.debug;
@@ -530,43 +534,42 @@ export function computeSlice(model: PhantomModel, req: SliceRequest, accel?: Acc
     cap.q = new Float32Array(q);
     cap.rg = rg;
   }
-  const bpFn = (src: Float32Array, out: Float32Array) => {
-    const up = filterSinogramUp(src, rgeo, kernel, 2);
-    if (accel) accel.backproject(up.q, up.geo, rg, out);
-    else backproject(up.q, up.geo, rg, out);
-  };
-  let mu = new Float32Array(m * m);
-  bpFn(pr, mu);
-  const muRef = poly.muRef;
   const toHU = (arr: Float32Array) => {
     const out = new Float32Array(arr.length);
     for (let i = 0; i < arr.length; i++) out[i] = (1000 * (arr[i] - muRef)) / muRef;
     return out;
   };
-  let hu = toHU(mu);
-
-  if (req.mar && ras.hasM) {
-    const mask = new Float32Array(m * m);
-    let any = false;
-    for (let i = 0; i < m * m; i++)
-      if (hu[i] > 2600) {
-        mask[i] = 1;
-        any = true;
-      }
-    if (any) {
-      const tr = metalTrace(mask, rg, rgeo);
-      const p2 = new Float32Array(pr);
-      inpaintTrace(p2, tr, rgeo);
-      if (keepQ) q = filterSinogram(p2, rgeo, kernel);
-      mu = new Float32Array(m * m);
-      bpFn(p2, mu);
-      const hu2 = toHU(mu);
-      for (let i = 0; i < m * m; i++) if (mask[i]) hu2[i] = hu[i];
-      hu = hu2;
-      if (cap) {
-        cap.q0 = cap.q;
-        cap.q = new Float32Array(q);
-      }
+  const fbp = (src: Float32Array, g: ReconGrid, up = filterSinogramUp(src, rgeo, kernel, 2)) => {
+    const out = new Float32Array(g.m * g.m);
+    if (accel) accel.backproject(up.q, up.geo, g, out);
+    else backproject(up.q, up.geo, g, out);
+    return toHU(out);
+  };
+  // --- metal artefakt azaltma: metal izi düzeltilmiş veriden görüntü + ilk görüntüden metal
+  const mar = req.mar && ras.hasM
+    ? reduceMetal({
+        p: pr,
+        neq: wr,
+        geo: rgeo,
+        muRef,
+        fbp: (src, g, grd, out) => {
+          const f = filterSinogram(src, g, KERNELS.soft);
+          if (accel) accel.backproject(f, g, grd, out);
+          else backproject(f, g, grd, out);
+        },
+      })
+    : null;
+  let hu = fbp(mar ? mar.p : pr, rg);
+  if (mar) {
+    // foton açlığı çizgileri metalin kenarını tırtıklamasın: metal, yumuşak kernelden alınır
+    const up = filterSinogramUp(pr, rgeo, KERNELS.soft, 2);
+    for (const b of mar.boxes) restoreMetal(hu, rg, b, (g) => fbp(pr, g, up));
+    if (keepQ) q = filterSinogram(mar.p, rgeo, kernel);
+    if (cap) {
+      cap.q0 = cap.q;
+      cap.q = new Float32Array(q);
+      cap.pMar = mar.p;
+      cap.metalBoxes = mar.boxes;
     }
   }
 

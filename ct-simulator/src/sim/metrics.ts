@@ -35,11 +35,16 @@ export function bodyMask(truth: Float32Array, m: number): Uint8Array {
   return out;
 }
 
-/** Vücuttaki yumuşak doku pikselleri (−200 … +200 HU: yağ, su, kas, organlar, kontrastsız kan). */
+/** Vücuttaki yumuşak doku (−200…+200 HU). Metalin bulanık kenarı doku sayılmaz: 3 piksellik çevresi dışarıda kalır. */
 export function softTissueMask(truth: Float32Array, m: number): Uint8Array {
-  const b = bodyMask(truth, m);
-  for (let k = 0; k < b.length; k++) if (truth[k] < -200 || truth[k] > 200) b[k] = 0;
-  return b;
+  const b = bodyMask(truth, m), o = new Uint8Array(m * m);
+  for (let i = 0; i < m * m; i++) o[i] = b[i] && truth[i] > -200 && truth[i] < 200 ? 1 : 0;
+  for (let i = 0; i < m * m; i++) {
+    if (truth[i] < 3000) continue;
+    const x = i % m, y = (i / m) | 0;
+    for (let v = Math.max(0, y - 3); v <= Math.min(m - 1, y + 3); v++) for (let u = Math.max(0, x - 3); u <= Math.min(m - 1, x + 3); u++) o[v * m + u] = 0;
+  }
+  return o;
 }
 
 /** Maske içinde görüntü − gerçek farkının karekök ortalaması (HU). */

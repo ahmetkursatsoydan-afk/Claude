@@ -49,7 +49,8 @@ const HINTS: Record<string, string[]> = {
   metal: [
     'A’nın gerçeğinde metal yok, B ve C’ninkinde var: her varyantın hata haritası KENDİ gerçeğine göre olduğu için yalnızca artefakt (+ gürültü) görünür.',
     'B’de çizgiler metalden yayılır; iki çubuğu birleştiren doğrultuda koyu bant (bu ışınlar iki metalden birden geçer: en büyük foton açlığı ve sertleşme).',
-    'MAR (C) metal izini sinogramda komşu ölçümlerden enterpolasyonla doldurur; çizgiler azalır ama metalin hemen çevresinde ayrıntı kaybı/bulanıklık kalabilir. Metal pikselleri sonradan geri konur.',
+    'C’nin sinogramında metalin izi yoktur: MAR, bu ışınları komşu ölçümlerden yeniden kurar. Düz çizgiyle doldurmak kemik ve hava kenarlarını bozup yeni çizgiler doğururdu; bu yüzden önce sinogram, kabaca sınıflanmış bir görüntünün izdüşümüne bölünür, düzleşen oran doldurulur ve geri çarpılır (NMAR).',
+    'Metal son görüntüye sonradan geri konur. Metalin hemen çevresi ölçülmüş değil, kestirilmiş dokudur: hafif gölge ve ayrıntı kaybı kalabilir.',
   ],
   motion: [
     'Hareket sırasında nesne her an farklıdır; “gerçek” görüntü tek bir an için tanımlanır. Bu yüzden hata haritası hem çizgileri hem de konum/kontur farkını içerir.',

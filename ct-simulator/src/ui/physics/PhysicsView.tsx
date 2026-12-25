@@ -289,7 +289,7 @@ export function PhysicsView() {
           <span>Kısmi hacim</span>
           <span style={{ textAlign: 'left', fontFamily: 'inherit' }}>Düzlem içi kenar kaplaması + kesit profili boyunca z alt örnekleme</span>
           <span>Metal / foton açlığı</span>
-          <span style={{ textAlign: 'left', fontFamily: 'inherit' }}>Fe/Ti zayıflatması, düşük sayımlarda log kırpma → çizgiler; MAR (LI) seçeneği</span>
+          <span style={{ textAlign: 'left', fontFamily: 'inherit' }}>Fe/Ti zayıflatması, düşük sayımlarda log kırpma → çizgiler; MAR: yoğun metalde NMAR, titanyumda ölçümle karışım</span>
           <span>Kollar aşağıda</span>
           <span style={{ textAlign: 'left', fontFamily: 'inherit' }}>Lateral yol uzar → foton açlığı çizgileri, ATCM ile mA ↑</span>
           <span>Kernel / IR</span>

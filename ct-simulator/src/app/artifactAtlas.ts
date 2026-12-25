@@ -114,7 +114,7 @@ export const ARTIFACTS: ArtifactEntry[] = [
       'Metal (çelik, CoCr, amalgam) X-ışınını neredeyse tamamen soğurur: metalden geçen ışınlarda foton açlığı, aşırı ışın sertleşmesi ve doğrusal olmayan kısmi hacim aynı anda oluşur. Bu ışınlar tutarsız (yanlış) olduğu için FBP hatayı tüm görüntüye çizgi olarak yayar.',
     sinogram: 'Metalin sinüzoidal izi: çok yüksek, gürültülü ve sapmalı değerler.',
     image: 'Metalden yayılan parlak ve koyu çizgiler; iki metal arasında koyu bant.',
-    fix: 'Metal artefakt azaltma (MAR: metal izini sinogramda enterpolasyonla doldurma), yüksek kVp, iteratif rekonstrüksiyon, çift enerji (monoenerjetik görüntü).',
+    fix: 'Metal artefakt azaltma (MAR: sinogramdaki metal izini, kaba bir öncül görüntünün izdüşümünden yararlanarak komşu ölçümlerden doldurma – NMAR), yüksek kVp, iteratif rekonstrüksiyon, çift enerji (monoenerjetik görüntü).',
     base: { region: 'qa', kVp: 120, mAs: 200, kernel: 'soft', thickness: 5 },
     variants: [
       { label: 'Metal yok', role: 'ideal' },

@@ -82,7 +82,7 @@ export function PlanTab() {
           </Row>
         )}
         <Row label="Metal artefakt azaltma">
-          <Toggle value={p.mar} disabled={busy} onChange={(v) => setParams({ mar: v })} label={p.mar ? 'MAR açık (LI)' : 'Kapalı'} />
+          <Toggle value={p.mar} disabled={busy} onChange={(v) => setParams({ mar: v })} label={p.mar ? 'MAR açık (NMAR)' : 'Kapalı'} />
         </Row>
         <Row label="Rekon FOV (DFOV)">
           <Slider value={p.dfov} min={100} max={500} step={5} unit="mm" disabled={busy} onChange={(v) => setParams({ dfov: v })} />
