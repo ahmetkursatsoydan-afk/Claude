@@ -11,7 +11,7 @@ import { learn, useEasy } from '../store';
 import { Icon } from './bits';
 import { useSize } from './ScoutPlanner';
 import { scoutCanvas } from './scoutImage';
-import { paintSlice } from './upscale';
+import { paintSlice } from '../../viewer/upscale';
 
 /** Panelden görüntüleyiciye komutlar (ipucu / göster) */
 export const viewerBus: { show: ((taskId: string) => void) | null; clear: (() => void) | null } = { show: null, clear: null };

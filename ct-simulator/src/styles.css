@@ -90,6 +90,9 @@ select.sel { width: 100%; padding: 4px 6px; border-radius: 4px; border: 1px soli
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 12px; }
 .kv span:nth-child(odd) { color: var(--muted); }
 .kv span:nth-child(even) { font-family: var(--mono); text-align: right; }
+.kv.four { grid-template-columns: 1fr auto auto auto; column-gap: 18px; }
+.kv.four span { font-family: var(--mono); text-align: right; color: var(--text); }
+.kv.four span:nth-child(4n + 1) { font-family: inherit; text-align: left; color: var(--muted); }
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .stat { background: #0f161d; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
 .stat .l { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
@@ -200,6 +203,9 @@ select.sel { width: 100%; padding: 4px 6px; border-radius: 4px; border: 1px soli
   .step.active span { display: none; }
   .vbtn { padding: 6px 9px; }
 }
+@media (max-width: 1100px) {
+  .steps { display: none; }
+}
 @media (max-width: 900px) {
   .console { width: 100%; position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; }
   .room3d { display: none; }
@@ -216,6 +222,11 @@ select.sel { width: 100%; padding: 4px 6px; border-radius: 4px; border: 1px soli
   .physics { padding: 8px 16px; }
   .steps { display: none; }
   .series-list { display: none; }
+  /* sığmayan düğmeler kesilmesin, parmakla kaydırılsın */
+  .views, .tabs { flex-shrink: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .views::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
+  .views > *, .tabs > * { flex: 0 0 auto; }
+  .tab { padding: 11px 8px; }
   .physics { grid-template-columns: 1fr; padding: 8px; }
   .brand span { display: none; }
 }

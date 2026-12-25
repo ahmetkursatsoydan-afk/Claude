@@ -39,6 +39,7 @@ export default function App() {
   const topoDone = useApp((s) => s.topo.status === 'done');
   const step = useEasy((s) => s.step);
   const tab = useEasy((s) => s.tab);
+  const parts = useEasy((s) => s.parts);
   const glossary = useEasy((s) => s.glossary);
   useEffect(() => {
     startMachineLoop();
@@ -52,7 +53,7 @@ export default function App() {
   const easy = mode === 'easy';
   const room = easy ? easyRoomVisible(step, topoDone) : view === 'room';
   return (
-    <div className={'app' + (easy ? ` easy at-${step} tab-${tab}` : '')}>
+    <div className={'app' + (easy ? ` easy at-${step} tab-${tab}${parts ? ' parts' : ''}` : '')}>
       {easy ? <EasyHead toPro={() => switchMode('pro')} /> : <TopBar toEasy={() => switchMode('easy')} />}
       <div className="main">
         <div style={{ position: 'absolute', inset: 0, visibility: room ? 'visible' : 'hidden' }}>

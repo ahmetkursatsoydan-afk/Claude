@@ -172,7 +172,14 @@ export function RoomView({ active, easy = false }: { active: boolean; easy?: boo
       {!easy && <div className="console">
         <div className="tabs">
           {TABS.map((t, i) => (
-            <button key={t.id} className={'tab' + (tab === t.id ? ' active' : '')} onClick={() => set({ tab: t.id })}>
+            <button
+              key={t.id}
+              className={'tab' + (tab === t.id ? ' active' : '')}
+              onClick={(e) => {
+                set({ tab: t.id });
+                e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' });
+              }}
+            >
               <span className="n">{t.id === 'lab' ? '🧪' : i + 1}</span>
               {t.l}
             </button>

@@ -9,7 +9,7 @@ import { useEasy, type EasyStep } from '../store';
 import { EasyViewer } from './EasyViewer';
 import { LessonStage } from './Lesson';
 import { ScoutPlanner, useSize } from './ScoutPlanner';
-import { paintSlice } from './upscale';
+import { paintSlice } from '../../viewer/upscale';
 
 export function easyRoomVisible(step: EasyStep, topoDone: boolean): boolean {
   return step === 'sec' || step === 'yatir' || step === 'cek' || (step === 'on' && !topoDone);
@@ -64,6 +64,10 @@ function RoomOverlay() {
         const el = refs.current[a.id];
         if (!el) continue;
         el.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
+        // etiket sahnenin dışına taşacaksa noktanın öbür yanına geçer
+        const tag = el.lastElementChild as HTMLElement, host = el.parentElement!;
+        el.classList.toggle('lf', a.x + 20 + tag.offsetWidth > host.clientWidth && a.x > tag.offsetWidth);
+        el.classList.toggle('dn', a.y - 14 - tag.offsetHeight < 0);
         el.style.opacity = a.vis ? '1' : '0';
       }
     };
@@ -77,7 +81,7 @@ function RoomOverlay() {
           <i />
           <span>
             <b>{PART[id].t}</b>
-            {step !== 'cek' && PART[id].d}
+            {step !== 'cek' && <em>{PART[id].d}</em>}
           </span>
         </div>
       ))}

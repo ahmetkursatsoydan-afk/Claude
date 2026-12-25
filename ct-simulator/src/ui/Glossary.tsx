@@ -30,7 +30,20 @@ export function Glossary({ focus, onClose }: { focus: string; onClose: () => voi
             <Icon n="close" />
           </button>
         </header>
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Terim ara" aria-label="Terim ara" />
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            // arama kutusu Esc'i kendine saklamasın, pencere kapansın
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              dlg.current?.close();
+            }
+          }}
+          placeholder="Terim ara"
+          aria-label="Terim ara"
+        />
         <dl>
           {list.map((t) => (
             <div key={t.id} id={`t-${t.id}`} className={t.id === focus ? 'on' : ''}>

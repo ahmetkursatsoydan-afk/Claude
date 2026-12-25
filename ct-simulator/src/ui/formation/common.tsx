@@ -11,6 +11,7 @@ import { useApp } from '../../state/store';
 import { formationData } from '../../app/formation';
 import { CHAIN, type ChainStep } from '../../app/artifactAtlas';
 import type { FormationResult } from '../../sim/formation';
+import { upscale2 } from '../../viewer/upscale';
 
 export { SERIES } from '../physics/LineChart';
 
@@ -167,11 +168,14 @@ export function ImageView(p: ImageViewProps) {
   // veri → ImageData (yalnızca veri/pencere değişince)
   const bitmap = useMemo(() => {
     if (!p.data || p.w <= 0 || p.h <= 0) return null;
+    // pencerelemeden önce 2× bikübik büyütme: kenarlar basamaksız çizilir
+    const up = !p.pixelated && p.data instanceof Float32Array && p.w * p.h <= 420000;
+    const s = up ? 2 : 1;
     const c = document.createElement('canvas');
-    c.width = p.w;
-    c.height = p.h;
+    c.width = p.w * s;
+    c.height = p.h * s;
     const g = c.getContext('2d')!;
-    const id = g.createImageData(p.w, p.h);
+    const id = g.createImageData(c.width, c.height);
     const cm = p.cmap ?? 'gray';
     let lo: number, hi: number;
     if (cm === 'div') {
@@ -187,14 +191,14 @@ export function ImageView(p: ImageViewProps) {
       hi = wv.hi;
     }
     const k = 1 / (hi - lo || 1);
-    const d = p.data;
-    for (let i = 0, n = p.w * p.h; i < n; i++) {
+    const d = up ? upscale2(p.data as Float32Array, p.w, p.h) : p.data;
+    for (let i = 0, n = c.width * c.height; i < n; i++) {
       cmapRGB(cm, (d[i] - lo) * k, id.data, 4 * i);
       id.data[4 * i + 3] = 255;
     }
     g.putImageData(id, 0, 0);
     return c;
-  }, [p.data, p.w, p.h, p.cmap, p.divRange, typeof p.win === 'object' ? p.win.lo : p.win, typeof p.win === 'object' ? p.win.hi : 0]);
+  }, [p.data, p.w, p.h, p.cmap, p.divRange, typeof p.win === 'object' ? p.win.lo : p.win, typeof p.win === 'object' ? p.win.hi : 0, p.pixelated]);
 
   // yerleşim: en-boy korumalı sığdırma
   const fit = useMemo(() => {
@@ -219,6 +223,7 @@ export function ImageView(p: ImageViewProps) {
     g.fillRect(0, 0, W, H);
     if (bitmap) {
       g.imageSmoothingEnabled = !p.pixelated;
+      g.imageSmoothingQuality = 'high';
       g.drawImage(bitmap, fit.ox, fit.oy, p.w * fit.sx, p.h * fit.sy);
     }
     const og = o.getContext('2d')!;

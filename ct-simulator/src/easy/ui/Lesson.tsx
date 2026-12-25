@@ -2,14 +2,15 @@
  * "Nasıl oluştu?" dersi: aynı bölgenin gerçek ham verisinden, kaç açıdan bakıldığına göre
  * kesitin adım adım ortaya çıkışı (geri izdüşüm). Sahne ve panel parçası birlikte.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formationData } from '../../app/formation';
 import type { FormationResult } from '../../sim/formation';
 import { useApp } from '../../state/store';
+import { paintSlice } from '../../viewer/upscale';
 import { regionById } from '../content';
 import { startLesson } from '../flow';
 import { useEasy } from '../store';
-import { QuizCard } from './bits';
+import { Icon, QuizCard } from './bits';
 import { useSize } from './ScoutPlanner';
 
 function useLesson(): FormationResult | null {
@@ -47,16 +48,7 @@ export function LessonStage() {
       lo = s[Math.floor(s.length * 0.2)];
       hi = s[Math.floor(s.length * 0.995)];
     }
-    const o = document.createElement('canvas');
-    o.width = o.height = m;
-    const og = o.getContext('2d')!, id = og.createImageData(m, m), px = new Uint32Array(id.data.buffer);
-    const q = 255 / Math.max(1e-6, hi - lo);
-    for (let p = 0; p < px.length; p++) {
-      let v = (img[p] - lo) * q;
-      v = v < 0 ? 0 : v > 255 ? 255 : v | 0;
-      px[p] = 0xff000000 | (v << 16) | (v << 8) | v;
-    }
-    og.putImageData(id, 0, 0);
+    const o = paintSlice(img, m, hi - lo, (hi + lo) / 2, document.createElement('canvas'));
     const dpr = Math.min(2.5, window.devicePixelRatio || 1), P = Math.round(D * dpr);
     const c = cv.current;
     c.width = c.height = P;
@@ -114,16 +106,47 @@ export function LessonPanel({ more }: { more: () => void }) {
   const st = useApp((s) => s.formation.status);
   const ks = useMemo(() => (F ? steps(F) : []), [F]);
   const last = Math.max(0, ks.length - 1), idx = Math.min(i, last);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (!playing || !F) return;
+    if (idx >= last) return setPlaying(false);
+    // ilk basamakların açıklaması uzun: okumaya zaman kalsın
+    const t = setTimeout(() => set({ lessonK: idx + 1 }), idx < 2 ? 2800 : 1700);
+    return () => clearTimeout(t);
+  }, [playing, F, idx, last]);
   if (st === 'error') return <p>Ders verisi hesaplanamadı. Sayfayı yenileyip bir daha dene.</p>;
   return (
     <div className="ez-lessonp">
-      <p>Tomografi fotoğraf çekmez. Çevreden toplanan gölgeleri geriye doğru yayıp üst üste bindirir. Sürgüyü yavaşça sağa çek ve kesitin doğuşunu izle.</p>
-      <label className="views">
-        <span>
-          Kaç açıdan baktık? <b>{F ? ks[idx] : '…'}</b>
-        </span>
-        <input type="range" min={0} max={last} value={idx} disabled={!F} onChange={(e) => set({ lessonK: Number(e.target.value) })} />
-      </label>
+      <p>Tomografi fotoğraf çekmez. Çevreden toplanan gölgeleri geriye doğru yayıp üst üste bindirir. Oynat’a bas ya da sürgüyü çek, kesitin doğuşunu izle.</p>
+      <div className="angles">
+        <button
+          className="play"
+          disabled={!F}
+          aria-label={playing ? 'Durdur' : 'Oynat'}
+          onClick={() => {
+            if (!playing && idx >= last) set({ lessonK: 0 });
+            setPlaying(!playing);
+          }}
+        >
+          <Icon n={playing ? 'pause' : 'play'} size={24} />
+        </button>
+        <label>
+          <span>
+            Kaç açıdan baktık? <b>{F ? ks[idx] : '…'}</b>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={last}
+            value={idx}
+            disabled={!F}
+            onChange={(e) => {
+              setPlaying(false);
+              set({ lessonK: Number(e.target.value) });
+            }}
+          />
+        </label>
+      </div>
       <p className="say" aria-live="polite">
         {F ? SAY.find(([n]) => ks[idx] <= n && (idx < last || n === 1e9))?.[1] : 'Hazırlanıyor…'}
       </p>

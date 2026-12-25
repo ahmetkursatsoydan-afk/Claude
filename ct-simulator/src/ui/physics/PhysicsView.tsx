@@ -136,7 +136,7 @@ export function PhysicsView() {
       <div className="pcard">
         <h3>Bu kVp'de beklenen HU (monoenerjetik eşdeğer)</h3>
         <div className="sub">Etkin enerji {poly.eRef.toFixed(1)} keV'de doku HU değerleri. Gerçek görüntü değerleri ayrıca sertleşme, kısmi hacim ve gürültüden etkilenir.</div>
-        <div className="kv" style={{ gridTemplateColumns: '1fr auto auto auto' }}>
+        <div className="kv four">
           <span style={{ color: 'var(--muted)' }}>Doku</span>
           <span>80 kVp</span>
           <span>{kVp} kVp</span>
