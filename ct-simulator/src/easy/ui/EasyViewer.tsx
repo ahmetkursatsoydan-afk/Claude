@@ -309,7 +309,7 @@ export function EasyViewer() {
               />
             </>
           )}
-          {hover && !pin && <span className="hov">{friendly(hover, 0).name}</span>}
+          {hover && !pin && <span className="hov" style={{ top: zoom.s > 1.02 ? 64 : undefined }}>{friendly(hover, 0).name}</span>}
           {pending && <span className="wait">{kA < 0 ? 'İlk kesitler hesaplanıyor…' : 'Bu kesit hesaplanıyor…'}</span>}
           {pin && pin.k === k && (
             <PinCard D={D} pin={pin} toScreen={toScreen}>
