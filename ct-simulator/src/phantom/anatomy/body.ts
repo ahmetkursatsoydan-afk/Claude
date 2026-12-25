@@ -177,6 +177,6 @@ export function arms(cfg: PhantomConfig, layer: 'soft' | 'bone'): Structure[] {
     out.push(tube('ulna', mir(bones.ulna), pCort, { lumen: [pTrab, 2] }));
   }
   // kollar yukarıdayken omuzu gövde yüzeyi içerir
-  if (layer === 'soft' && cfg.arms === 'up') return out.map((q) => ({ ...q, zMax: Math.min(q.zMax, 286) }));
+  if (layer === 'soft' && cfg.arms === 'up') return out.map((q) => ({ ...q, zMax: Math.min(q.zMax, 270) }));
   return out;
 }

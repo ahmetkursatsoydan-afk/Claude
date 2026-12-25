@@ -84,7 +84,8 @@ export function headSdf(head: Sdf): Sdf {
     if (z > 70) {
       // elmacık, çene, dudak çevresi
       d = smin(d, elli(ax, y, z, 47, -45, 131, 21, 25, 15), 20);
-      d = smin(d, cone(ax, y, z, 46, -2, 180, 17, -64, 208, 11, 14), 16);
+      d = smin(d, cone(ax, y, z, 49.5, -5, 172, 41, -30, 197, 13.6, 12.5), 18);
+      d = smin(d, cone(ax, y, z, 41, -30, 197, 18, -63, 208, 12.5, 14), 14);
       d = smin(d, elli(ax, y, z, 0, -68, 207, 23, 21, 15), 13);
       d = smin(d, elli(ax, y, z, 0, -64, 173, 31, 27, 21), 13);
       // yanak çukuru ve çene altı

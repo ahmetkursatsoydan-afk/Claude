@@ -165,45 +165,74 @@ export function fieldShape(g: FieldGrid, d: Float32Array, off = 0): FieldShape |
   return { k: 3, x0: g.x0, y0: g.y0, h: g.h, nx: g.nx, ny: g.ny, d, off, a0, a1, b0, b1 };
 }
 
-/** Kas tohumu: ada göre, uzaklığa benzer bir alan */
-export type MuscleSeed = [name: string, f: (x: number, y: number, z: number) => number];
+/** Kesitte hazırlanan kas tohumu: `at(z)` düzlemde |x| ve y alır, uzaklığa benzer değer verir */
+export interface SliceSeed {
+  name: string;
+  z0: number;
+  z1: number;
+  at: (z: number) => (ax: number, y: number) => number;
+}
 
 /**
- * Kas paketi: `env` zarfının içi en yakın tohuma göre kaslara ayrılır; komşu kasların arasında
- * `gap` mm'lik yağ düzlemi kalır (altta boyanmış yağ görünür). Zarf ızgarada hazır verilir.
+ * Kesit elipsleri tablosundan tohum: satır [z, cx, cy, rx, ry, açı°]; açı +x'ten +y'ye (arkaya).
+ * Uçlarda elips kapanır, böylece kas ince bir uçla biter.
  */
-export function packMuscles(g: FieldGrid, z: number, env: Float32Array, seeds: MuscleSeed[], gap = 1.5): { shape: FieldShape | null; nameAt: (x: number, y: number) => string } {
-  const n = g.nx * g.ny, d = new Float32Array(n), who = new Uint8Array(n), df = new Float32Array(n).fill(12), gp = new Float32Array(n).fill(gap);
-  let i = 0;
+export function tabSeed(name: string, keys: number[][]): SliceSeed {
+  const f = pchip(keys);
+  return {
+    name, z0: keys[0][0], z1: keys[keys.length - 1][0],
+    at: (z) => {
+      const cx = f(z, 1), cy = f(z, 2), rx = f(z, 3), ry = f(z, 4), a = (f(z, 5) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), R = Math.max(rx, ry) + 9;
+      return (x, y) => {
+        const dx = x - cx, dy = y - cy;
+        if (dx > R || dx < -R || dy > R || dy < -R) return 20;
+        return elli2(dx * c + dy * s, dy * c - dx * s, 0, 0, rx, ry);
+      };
+    },
+  };
+}
+
+/** Izgaranın sağ yarısında (|x|) hesaplayıp öbür yarıya yansıtır; orta sütun x = 0 düğümüdür. */
+export function mirrored(g: FieldGrid, f: (ax: number, y: number, i: number) => number, out = new Float32Array(g.nx * g.ny)): Float32Array {
+  const mid = (g.nx - 1) / 2;
   for (let b = 0; b < g.ny; b++) {
-    const y = g.y0 + b * g.h;
-    for (let a = 0; a < g.nx; a++, i++) {
-      const e = env[i];
-      if (e > 1.5 * g.h) {
-        d[i] = e;
-        continue;
-      }
-      const x = g.x0 + a * g.h;
-      let p = 1e9, q = 1e9, k = 0;
-      for (let s = 0; s < seeds.length; s++) {
-        const v = seeds[s][1](x, y, z);
-        if (v < p) {
-          q = p;
-          p = v;
-          k = s;
-        } else if (v < q) q = v;
-      }
-      who[i] = k;
-      df[i] = Math.min(12, q - p);
-      d[i] = e;
-    }
+    const y = g.y0 + b * g.h, o = b * g.nx + mid;
+    for (let a = 0; a <= mid; a++) out[o + a] = out[o - a] = f(a * g.h, y, o + a);
   }
+  return out;
+}
+
+/**
+ * Simetrik kas paketi: her düğüm en yakın tohuma verilir; komşu kasların arasında `gap` mm'lik
+ * yağ düzlemi kalır (altta boyanmış yağ görünür). Kaslar tohumlarından en çok `grow` mm taşar ve
+ * `env` zarfının dışına çıkmaz.
+ */
+export function packMuscles(g: FieldGrid, z: number, env: (ax: number, y: number, i: number) => number, seeds: SliceSeed[], gap = 1.5, grow = 0): { shape: FieldShape | null; nameAt: (x: number, y: number) => string } {
+  const list = seeds.filter((q) => z > q.z0 && z < q.z1), fn = list.map((q) => q.at(z));
+  const n = g.nx * g.ny, who = new Uint8Array(n), df = new Float32Array(n).fill(12), gp = new Float32Array(n).fill(gap), mid = (g.nx - 1) / 2;
+  const d = mirrored(g, (ax, y, i) => {
+    const e = env(ax, y, i);
+    if (e > 1.5 * g.h) return e;
+    let p = 1e9, q = 1e9, k = 0;
+    for (let s = 0; s < fn.length; s++) {
+      const v = fn[s](ax, y);
+      if (v < p) {
+        q = p;
+        p = v;
+        k = s;
+      } else if (v < q) q = v;
+    }
+    const j = i - 2 * ((i % g.nx) - mid);
+    who[i] = who[j] = k;
+    df[i] = df[j] = Math.min(12, q - p);
+    return Math.max(e, p - grow);
+  });
   const shape = fieldShape(g, d);
   return {
     shape: shape && { ...shape, who, s: df, g: gp },
     nameAt: (x, y) => {
       const a = clamp(Math.round((x - g.x0) / g.h), 0, g.nx - 1), b = clamp(Math.round((y - g.y0) / g.h), 0, g.ny - 1);
-      return seeds[who[b * g.nx + a]][0];
+      return list[who[b * g.nx + a]]?.name ?? 'kas';
     },
   };
 }

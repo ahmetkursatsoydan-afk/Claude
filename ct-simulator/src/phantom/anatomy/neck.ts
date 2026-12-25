@@ -104,8 +104,14 @@ export function neck(): Structure[] {
     // ağız tabanı: digastrik ön karın ve geniohiyoid
     out.push(tube('digastrik kas', smoothPath([[s * 11, -64, 211, 4], [s * 10, -47, 216, 5.4], [s * 8, -30, 221, 3.4]]), mus('digastrik kas (çene altı)')));
     out.push(tube('geniohiyoid', smoothPath([[s * 3.6, -62, 208, 3], [s * 3.8, -45, 212, 3.7], [s * 4.4, -28, 219, 2.8]]), mus('geniohiyoid kas (çene altı)')));
+    // digastriğin arka karnı ve stiloid kasları: mastoidin iç yanından hiyoide
+    out.push(tube('digastrik kas', smoothPath([[s * 47, 38, 153, 3], [s * 45, 27, 170, 4.4], [s * 39, 13, 192, 4], [s * 30, -2, 210, 3], [s * 22, -13, 220, 2]]), mus('digastrik kas (arka karnı)')));
+    out.push(tube('stiloid kasları', smoothPath([[s * 36, 16, 168, 2], [s * 31, 7, 186, 2.6], [s * 25, -3, 202, 2.4], [s * 20, -10, 214, 1.8]]), mus('stiloid kasları')));
+    // kulak altı bezinin içinden inen retromandibular ven ve çene altındaki yüz veni
+    out.push(tube('retromandibular ven', smoothPath([[s * 53, 7, 142, 1.8], [s * 53, 10, 164, 2.4], [s * 53, 13, 188, 2.4], [s * 52, 14, 206, 1.9]]), vein));
+    out.push(tube('yüz veni', smoothPath([[s * 45, -40, 172, 1.4], [s * 46, -33, 194, 1.6], [s * 43, -20, 212, 1.8], [s * 37, 0, 222, 2]]), vein));
     out.push(tube('eksternal juguler ven', smoothPath([[s * 52, 14, 206, 1.7], [s * 51, 10, 240, 1.9], [s * 50, 14, 275, 2], [s * 46, 8, 300, 2]] as TubePt[]), vein));
-    out.push(ellipsoid('boyun lenf nodu', { c: [s * 38, 1, 228], r: [3, 5, 7] }, props('lymph', { comp: 'lymph', label: 'lenf nodu (normal)' })));
+    for (const [x, y, z, a, b, c] of [[38, 1, 228, 3, 5, 7], [43, 9, 206, 3.2, 5.4, 8], [40, -28, 208, 2.6, 3.6, 4.4], [46, 24, 196, 2.4, 4, 6], [44, 26, 250, 2.6, 3.6, 5]]) out.push(ellipsoid('boyun lenf nodu', { c: [s * x, y, z], r: [a, b, c] }, props('lymph', { comp: 'lymph', label: 'lenf nodu (normal)' })));
   }
   return out;
 }

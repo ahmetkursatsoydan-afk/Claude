@@ -103,11 +103,15 @@ export function greatVessels(cfg: PhantomConfig): Structure[] {
   for (const s of [-1, 1]) {
     const start: TubePt[] = s < 0 ? [[-14, -6, 317, 4.6], [-17, 0, 304, 4.4]] : [[4, 1, 344, 4.8], [9, 3, 326, 4.6], [16, 4, 306, 4.4]];
     out.push(tube('ana karotis', p3([...start, [s * 21, 5, 285, 4.2], [s * 23, 6, 265, 4], [s * 22, 5, 245, 4.4]]), art));
-    out.push(tube('internal karotis', p3([[s * 22, 5, 245, 3.6], [s * 23, 12, 210, 3], [s * 24, 18, 180, 2.8], [s * 22, 12, 155, 2.6], [s * 15, 2, 135, 2.4], [s * 13, -4, 118, 2.2]]), art));
-    out.push(tube('eksternal karotis', p3([[s * 23, 1, 245, 2.8], [s * 28, -6, 215, 2.4], [s * 35, -2, 185, 2]]), art));
-    out.push(tube('vertebral arter', p3([[s * 27, 14, 308, 2], [s * 19, 28, 290, 2], [s * 20, 32, 262, 2], [s * 20, 32, 220, 2], [s * 22, 34, 175, 2], [s * 10, 40, 165, 1.8], [s * 3, 34, 150, 1.8]]), art));
-    out.push(tube('internal juguler ven', p3([[s * 33, -5, 309, 7], [s * 34, 4, 290, 7], [s * 34, 8, 262, 6.6], [s * 34, 10, 235, 6.4], [s * 36, 14, 210, 6.2], [s * 40, 28, 175, 6], [s * 42, 40, 158, 5]]), props('blood', { comp: s < 0 ? 'svc' : 'vein' })));
+    // 182'nin üstünde iç karotis ve juguler ven kafa tabanındaki devamlarıyla (`head`) birleşir
+    out.push(tube('internal karotis', p3([[s * 22, 5, 245, 3.6], [s * 24, 11, 215, 3], [s * 28, 14, 195, 2.8], [s * 30, 14, 181, 2.6]]), art));
+    out.push(tube('eksternal karotis', p3([[s * 23, 1, 245, 2.8], [s * 27, -3, 218, 2.4], [s * 38, 4, 192, 2.1], [s * 46, 9, 170, 1.9], [s * 48, 9, 148, 1.6]]), art));
+    out.push(tube('vertebral arter', p3([[s * 27, 14, 308, 2], [s * 19, 28, 290, 2], [s * 20, 32, 262, 2], [s * 20, 32, 220, 2], [s * 21, 32, 190, 2], [s * 27, 33, 172, 2], [s * 25, 42, 164, 2], [s * 16, 42, 162.5, 1.9], [s * 15, 28, 165, 1.8]]), art));
+    out.push(tube('internal juguler ven', p3([[s * 33, -5, 309, 7], [s * 34, 4, 290, 7], [s * 34, 8, 262, 6.6], [s * 34, 10, 235, 6.4], [s * 35, 14, 210, 6], [s * 34, 21, 190, 5.2], [s * 33, 22, 180, 4.6]]), props('blood', { comp: s < 0 ? 'svc' : 'vein' })));
     const sv: TubePt[] = [[s * 33, -5, 309, 6.6], [s * 52, -14, 306, 6], [s * 82, -13, 309, 5.4], ...mir(ax, s).map((q, i): TubePt => [q[0] - s * 1, q[1] - (i < 3 ? 9 : 7), q[2] + (i < 2 ? 8 : 0), q[3] + 1.2])];
+    // kol sinirleri (brakiyal pleksus): boyun köklerinden atardamarın çevresinde kola
+    const axS: TubePt[] = [[32, 24, 270, 1.8], [50, 24, 290, 2], [76, 16, 297, 2], ...ax];
+    for (const [dx, dy, dz] of [[0, 7, -3], [3, 6.5, 4], [-3, -5.5, -4]]) out.push(tube('brakiyal pleksus (kol sinirleri)', p3(axS.map((q, i): TubePt => [s * (q[0] + (i < 2 ? 0 : dx)), q[1] + (i < 2 ? dy * 0.5 : dy), q[2] + (i < 2 ? dz * 1.4 : dz), i > 6 ? 1.5 : 1.9])), props('softTissue', { label: 'brakiyal pleksus (kol sinirleri)' })));
     out.push(tube('subklavyen ven', p3(sv), props('blood', { comp: s < 0 ? 'svc' : 'vein' })));
   }
   // Pulmoner arterler

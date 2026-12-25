@@ -38,7 +38,7 @@ export type Arms = PhantomConfig['arms'];
 
 /** Omuz başı ve kol kökünün kas yüzeyi (kolların durumuna göre) */
 const SHOULDER: Record<Arms, { cap: number[]; arm: number[][] }> = {
-  up: { cap: [134, 40, 306, 56, 35, 36], arm: [[160, 48, 312, 34], [150, 58, 250, 33], [132, 65, 150, 30]] },
+  up: { cap: [136, 39, 305, 60, 39, 37], arm: [[166, 44, 309, 41.5], [153, 57, 268, 34], [150, 58, 250, 33], [132, 65, 150, 30]] },
   down: { cap: [134, 42, 320, 56, 36, 38], arm: [[160, 50, 314, 35], [184, 66, 350, 34], [196, 78, 380, 33]] },
 };
 function shoulder(arms: Arms): (ax: number, y: number, z: number) => number {
@@ -62,12 +62,14 @@ function fascia(z: number, arms: Arms): (ax: number, y: number) => number {
   const pec = 6.5 * bump(z, 388, 46), stern = 2.6 * smooth(330, 362, z) * (1 - smooth(478, 512, z));
   const groove = 4 * smooth(318, 350, z) * (1 - smooth(770, 820, z)), para = 2.6 * smooth(480, 600, z) * (1 - smooth(740, 800, z));
   const lat = 5 * bump(z, 384, 40);
+  // boyunda deri altı yağ incedir: kaslar yüzeye yaklaşır
+  const slim = 3 * (1 - smooth(262, 285, z));
   const sh = z > 268 && z < 372 ? shoulder(arms) : null;
   // uyluk kökleri gövdeyle kaynaşır
   const lg = z > 876 ? legAt(Math.max(THIGH_KEYS[0][0], z))! : null, lr = lg ? lg.r - 18 - 30 * (1 - smooth(876, 904, z)) : 0;
   return (ax, y) => {
     const dy = y - m.cy;
-    let d = sup(ax, dy, m.rx, m.ry, dy > 0 ? nB : nF);
+    let d = sup(ax, dy, m.rx, m.ry, dy > 0 ? nB : nF) - slim;
     if (d > -34) {
       if (dy < 0) d -= pec * bump(ax, 80, 36) * smooth(-10, -45, dy) - stern * bump(ax, 0, 15) * smooth(-40, -70, dy);
       else d += groove * bump(ax, 0, 10) * smooth(40, 80, dy) - para * bump(ax, 34, 20) * smooth(40, 80, dy);
@@ -81,7 +83,8 @@ function fascia(z: number, arms: Arms): (ax: number, y: number) => number {
 
 /** Deri altı yağ kalınlığı (orta yapı): ön, yan, arka değerlerinin yüzey yönüne göre karışımı */
 const FAT = pchip([
-  [205, 5, 7, 7],
+  [205, 2.5, 4, 4],
+  [262, 2.5, 4.5, 4.5],
   [285, 6, 9, 8],
   [300, 8, 12, 8],
   [330, 9, 13, 8],

@@ -147,7 +147,7 @@ export const maxSinus = (ax: number, y: number, z: number) => {
   const w = 2.4 * (valueNoise3(ax / 9 + 40, y / 9 + 40, z / 11 + 40, 87) - 0.5);
   const lat = smax(15.5 - ax, (-73 + 0.45 * (ax - 18) - y) * 0.91, 8);
   const post = smax(lat, 0.78 * ax + 0.63 * y + 2.2, 8);
-  return smax(post, smax(133 + 0.12 * (ax - 20) - z, z - 160 + 0.3 * Math.abs(ax - 27), 6), 7) + w - 0.6;
+  return smax(post, smax(133 + 0.12 * (ax - 20) - z, z - 156.5 + 0.25 * Math.abs(ax - 27), 6), 7) + w - 0.6;
 };
 export const nasal = (ax: number, y: number, z: number) => smax(ax - 5 - 8.5 * smooth(110, 142, z), smax(Math.abs(y + 54) - 35, Math.abs(z - 135) - 24, 4), 4);
 export const ethmoid = (ax: number, y: number, z: number) => smax(ax - 11.4, smax(Math.abs(y + 50) - 24, Math.max(101.4 + 5 * bump(ax, 0, 11) - z, z - 124.5), 3), 2);
@@ -233,7 +233,7 @@ export function headSlice(z: number): HeadSlice {
       const o = orbit(ax, y, z), mx = maxSinus(ax, y, z), nc = nasal(ax, y, z), et = ethmoid(ax, y, z);
       // ince duvarlar
       let d = smax(o - 1.35, -68 - y, 3);
-      d = Math.min(d, mx - 1.5, smax(nc - 1.2, -80 - y, 2), smax(et - 1, -74 - y, 2));
+      d = Math.min(d, mx - 1.5, smax(nc - 1.2, Math.max(-80 - y, y + 22), 2), smax(et - 1, -74 - y, 2));
       // orbita kenarı, elmacık, burun kemikleri
       let r = Math.min(cone(ax, y, z, 13, -82, 98, 36, -78, 95.5, 4.2, 4.6), cone(ax, y, z, 36, -78, 95.5, 49, -62, 104, 4.6, 5));
       r = smin(r, cone(ax, y, z, 49, -62, 104, 50, -59, 122, 4.8, 4.6), 2);
@@ -256,7 +256,7 @@ export function headSlice(z: number): HeadSlice {
       let d = 20;
       if (z < 132) d = smax((hyp((y + 12) / 48, (z - 98) / (z > 98 ? 27 : 46)) - 1) * (z > 98 ? 27 : 46), 38 + 0.6 * Math.max(0, -20 - y) - ax, 3);
       // elmacık kemiğinin iç yanından çene çıkıntısına iner
-      if (z > 96) d = smin(d, elli(ax, y, z, 56 - (z - 130) * 0.06, -21, 128, 7, 20, 42), 4);
+      if (z > 96) d = smin(d, elli(ax, y, z, 56 - 0.32 * Math.max(0, z - 134), -19, 124, 7, 19.5, 34), 4);
       return smax(d, skin[i] + 5.4, 2);
     });
   const s: HeadSlice = { z, skin, cav, vault: vaultD, floor, solid, bone, diploe, face, temporalis };
