@@ -3,7 +3,7 @@
  * gösterir (aynı fizik motoruyla hesaplanan gerçek ara veriler), iteratif rekonstrüksiyonu ve
  * artefaktların nasıl oluştuğunu açıklar.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../state/store';
 import { REGIONS, runFormation, formationData, type FormationRegion, type FormationSource } from '../../app/formation';
 import type { ChainStep } from '../../app/artifactAtlas';
@@ -55,6 +55,7 @@ function SourceBar() {
   const msg = useApp((s) => s.formation.msg);
   const iterStatus = useApp((s) => s.formation.iterStatus);
   const timer = useRef<number | null>(null);
+  const [open, setOpen] = useState(false);
   const change = (p: Partial<FormationSource>) => {
     const next = { ...src, ...p };
     if (p.region) {
@@ -68,7 +69,14 @@ function SourceBar() {
     timer.current = window.setTimeout(() => void runFormation(next), 450);
   };
   return (
-    <div className="fx-src">
+    <div className={'fx-src' + (open ? ' open' : '')}>
+      {/* yalnız dar ekranda: ayarlar tek satır özet olarak durur */}
+      <button className="fx-src-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          {REGIONS[src.region].label} · {src.kVp} kVp · {src.mAs} mAs · {src.thickness} mm
+        </span>
+        <b>{open ? 'Kapat' : 'Değiştir'}</b>
+      </button>
       <div className="g">
         <label>Kaynak</label>
         <Select value={src.region} options={(Object.keys(REGIONS) as FormationRegion[]).map((k) => ({ v: k, l: REGIONS[k].label }))} onChange={(v) => change({ region: v })} />
@@ -105,6 +113,7 @@ export function FormationView() {
   const status = useApp((s) => s.formation.status);
   const set = useApp((s) => s.set);
   const main = useRef<HTMLDivElement>(null);
+  const steps = useRef<HTMLElement>(null);
   const go = (i: number) => {
     const st = useApp.getState();
     set({ formation: { ...st.formation, stage: Math.max(0, Math.min(STAGES.length - 1, i)) } });
@@ -113,13 +122,16 @@ export function FormationView() {
   useEffect(() => {
     if (!formationData.main && status === 'idle') void runFormation();
   }, [status]);
+  useEffect(() => {
+    steps.current?.children[stage]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [stage]);
   const S = STAGES[stage] ?? STAGES[0];
   const Comp = S.Comp;
   return (
     <div className="fx">
       <SourceBar />
       <div className="fx-body">
-        <nav className="fx-steps" aria-label="Aşamalar">
+        <nav className="fx-steps" aria-label="Aşamalar" ref={steps}>
           {STAGES.map((s, i) => (
             <button key={s.id} className={'fx-step' + (i === stage ? ' on' : '')} onClick={() => go(i)} title={s.title}>
               <span className="n">{i}</span>

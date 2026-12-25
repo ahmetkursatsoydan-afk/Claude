@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { seriesStore, topoStore, type SeriesData } from '../../app/data';
 import { useApp } from '../../state/store';
-import { formalName, friendly, regionById, type Region } from '../content';
+import { formalName, friendly, num, regionById, type Region } from '../content';
 import { identify, labelsFor, locate, type Hit } from '../identify';
 import { nearestIndex } from '../flow';
 import { learn, useEasy } from '../store';
@@ -408,7 +408,7 @@ function Windows({ R, hu }: { R: Region; hu: Pin | null }) {
           </button>
         ))}
       </div>
-      <p>{hu ? `${hu.name}: yoğunluğu ${Math.round(hu.hu)} HU, yani ${hu.words}. Su 0, hava −1000.` : w.say}</p>
+      <p>{hu ? `${hu.name}: yoğunluğu ${num(hu.hu)} HU, yani ${hu.words}. Su 0, hava −1000.` : w.say}</p>
     </div>
   );
 }

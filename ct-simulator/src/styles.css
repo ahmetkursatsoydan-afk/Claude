@@ -214,6 +214,7 @@ select.sel { width: 100%; padding: 4px 6px; border-radius: 4px; border: 1px soli
   .mobile-toggle { display: block; position: absolute; z-index: 10; right: 10px; bottom: 10px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent2); color: #fff; }
   .room { position: relative; }
   .cam-bar { display: none; }
+  .statusbar .pos { display: none; }
   .topbar { gap: 8px; padding: 0 8px; }
   .edu-badge { display: none; }
   .dose-chip { display: none; }
