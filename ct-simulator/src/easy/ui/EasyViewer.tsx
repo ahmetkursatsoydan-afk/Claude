@@ -1,10 +1,10 @@
 /**
  * Kolay görüntüleyici: kesitler arasında gezin, dokun ve adını öğren, iki çekimi sürgüyle karşılaştır.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { seriesStore, topoStore, type SeriesData } from '../../app/data';
 import { useApp } from '../../state/store';
-import { friendly, regionById, type Region } from '../content';
+import { formalName, friendly, regionById, type Region } from '../content';
 import { identify, labelsFor, locate, type Hit } from '../identify';
 import { nearestIndex } from '../flow';
 import { learn, useEasy } from '../store';
@@ -226,12 +226,12 @@ export function EasyViewer() {
   }, [go]);
 
   if (!A) return null;
-  const w = zoom.s, px = pin ? (0.5 + (pin.u - 0.5 - zoom.x) * w) * D : 0, py = pin ? (0.5 + (pin.v - 0.5 - zoom.y) * w) * D : 0;
+  const toScreen = (u: number, v: number): [number, number] => [(0.5 + (u - 0.5 - zoom.x) * zoom.s) * D, (0.5 + (v - 0.5 - zoom.y) * zoom.s) * D];
   const pending = !A.slices[k] || (B && !B.slices[k]);
   return (
     <div className="ez-viewer">
       <div className="pic" ref={wrap}>
-        <div className="sq" style={{ width: D, height: D }}>
+        <div className={'sq' + (B ? ' two' : '')} style={{ width: D, height: D }}>
           <canvas
             ref={cv}
             tabIndex={0}
@@ -264,14 +264,15 @@ export function EasyViewer() {
           {hover && !pin && <span className="hov">{friendly(hover, 0).name}</span>}
           {pending && <span className="wait">{kA < 0 ? 'İlk kesitler hesaplanıyor…' : 'Bu kesit hesaplanıyor…'}</span>}
           {pin && pin.k === k && (
-            <div className={'pin' + (px > D * 0.55 ? ' left' : '') + (py > D * 0.62 ? ' up' : '') + (pin.good ? ' good' : '')} style={{ left: px, top: py }} role="status">
+            <PinCard D={D} pin={pin} toScreen={toScreen}>
               <b>
                 {pin.good && <Icon n="check" size={18} />}
                 {pin.name}
               </b>
+              {formalName(pin.raw, pin.name) && <small>Tıptaki adı: {formalName(pin.raw, pin.name)}</small>}
               <span>{pin.good ?? pin.info}</span>
               {pin.wrong && task && <em>Aradığımız bu değil, bir daha dene.</em>}
-            </div>
+            </PinCard>
           )}
           {zoom.s > 1.02 && (
             <button className="fit" onClick={() => setZoom({ s: 1, x: 0, y: 0 })}>
@@ -295,6 +296,53 @@ export function EasyViewer() {
         </button>
       </div>
       <Windows R={R} hu={pin?.k === k ? pin : null} />
+    </div>
+  );
+}
+
+/** Ad etiketi. Yapının çevre çizgisini en az örten yere konur, görüntünün dışına taşmaz. */
+function PinCard({ D, pin, toScreen, children }: { D: number; pin: Pin; toScreen: (u: number, v: number) => [number, number]; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<[number, number] | null>(null);
+  const [px, py] = toScreen(pin.u, pin.v);
+  useLayoutEffect(() => {
+    const w = ref.current!.offsetWidth, h = ref.current!.offsetHeight;
+    const o = pin.outline;
+    let x0 = px, x1 = px, y0 = py, y1 = py;
+    for (let i = 0; i < o.length; i += 2) {
+      const [x, y] = toScreen(o[i], o[i + 1]);
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    const g = 14, m = 6;
+    const lim = (v: number, hi: number) => Math.max(m, Math.min(Math.max(m, hi - m), v));
+    let best = Infinity, sel: [number, number] = [m, m];
+    for (const [cx, cy] of [
+      [x1 + g, py - h / 2],
+      [x0 - g - w, py - h / 2],
+      [px - w / 2, y1 + g],
+      [px - w / 2, y0 - g - h],
+      [px + g, py + g],
+      [px - g - w, py + g],
+      [px + g, py - g - h],
+      [px - g - w, py - g - h],
+    ]) {
+      const x = lim(cx, D - w), y = lim(cy, D - h);
+      const over = Math.max(0, Math.min(x + w, x1) - Math.max(x, x0)) * Math.max(0, Math.min(y + h, y1) - Math.max(y, y0));
+      const onPoint = px > x - 4 && px < x + w + 4 && py > y - 4 && py < y + h + 4;
+      const cost = over + (onPoint ? 1e6 : 0) + 25 * Math.hypot(x + w / 2 - px, y + h / 2 - py);
+      if (cost < best) {
+        best = cost;
+        sel = [x, y];
+      }
+    }
+    setAt(sel);
+  }, [D, pin, px, py]);
+  return (
+    <div ref={ref} className={'pin' + (pin.good ? ' good' : '')} style={{ left: at?.[0] ?? 0, top: at?.[1] ?? 0, visibility: at ? 'visible' : 'hidden' }} role="status">
+      {children}
     </div>
   );
 }

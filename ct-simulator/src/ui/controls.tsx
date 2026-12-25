@@ -1,5 +1,7 @@
 /** Küçük, yeniden kullanılabilir arayüz kontrolleri. */
 import { useEffect, useState, type ReactNode } from 'react';
+import { termByLabel } from '../easy/content';
+import { useEasy } from '../easy/store';
 
 export function Section({ title, children, right }: { title: ReactNode; children: ReactNode; right?: ReactNode }) {
   return (
@@ -13,10 +15,24 @@ export function Section({ title, children, right }: { title: ReactNode; children
   );
 }
 
+/** Sözlükte karşılığı olan ayar adının yanındaki "?" */
+function Ask({ label }: { label: ReactNode }) {
+  const t = typeof label === 'string' ? termByLabel(label) : null;
+  if (!t) return null;
+  return (
+    <button type="button" className="ask" title={t.text} aria-label={`${t.title} nedir?`} onClick={() => useEasy.getState().set({ glossary: t.id })}>
+      ?
+    </button>
+  );
+}
+
 export function Row({ label, children, title }: { label: ReactNode; children: ReactNode; title?: string }) {
   return (
     <div className="row" title={title}>
-      <label>{label}</label>
+      <label>
+        {label}
+        <Ask label={label} />
+      </label>
       <div className="grow" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         {children}
       </div>
@@ -80,7 +96,10 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
 export function Stat({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) {
   return (
     <div className="stat">
-      <div className="l">{label}</div>
+      <div className="l">
+        {label}
+        <Ask label={label} />
+      </div>
       <div className="v">
         {value} {unit && <small>{unit}</small>}
       </div>

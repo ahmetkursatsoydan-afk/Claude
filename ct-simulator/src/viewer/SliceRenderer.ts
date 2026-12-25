@@ -1,6 +1,7 @@
 /**
  * WebGL2 kesit görüntüleyici: 16-bit tamsayı HU dokusu (R16I) doğrudan yüklenir,
- * parçacık gölgelendiricide elle bilineer enterpolasyon + pencere genişliği/seviyesi.
+ * parçacık gölgelendiricide pencerelemeden önce HU üzerinde kübik (Catmull-Rom) ara değerleme,
+ * küçültmede ekran pikselinin kapladığı alanın ortalaması + pencere genişliği/seviyesi.
  * Pan/zoom ve anizotropik piksel aralığı (MPR) desteklenir.
  */
 const VS = `#version 300 es
@@ -25,6 +26,11 @@ float fetch(ivec2 p){
   p = clamp(p, ivec2(0), ivec2(uImg) - 1);
   return float(texelFetch(uTex, p, 0).r);
 }
+/** Catmull-Rom ağırlıkları */
+vec4 cubic(float t){
+  float t2 = t * t, t3 = t2 * t;
+  return vec4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
 void main(){
   vec2 sp = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
   vec2 mm = (sp - 0.5 * uCanvas) / uK - uPan;
@@ -32,10 +38,33 @@ void main(){
   if (ip.x < -0.5 || ip.y < -0.5 || ip.x > uImg.x - 0.5 || ip.y > uImg.y - 0.5) { frag = vec4(0.0, 0.0, 0.0, 1.0); return; }
   float v;
   if (uSmooth > 0.5) {
-    vec2 f = fract(ip);
-    ivec2 i0 = ivec2(floor(ip));
-    float a = fetch(i0), b = fetch(i0 + ivec2(1, 0)), c = fetch(i0 + ivec2(0, 1)), d = fetch(i0 + ivec2(1, 1));
-    v = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    // bir ekran pikselinin görüntüdeki boyu (piksel); > 1 → küçültme
+    vec2 st = 1.0 / (uK * uSpacing);
+    if (max(st.x, st.y) > 1.15) {
+      // kutu süzgeci: atlanan pikseller titreşim ve basamak yapmasın
+      ivec2 r = ivec2(min(ceil(st * 0.5 + 0.5), vec2(5.0)));
+      ivec2 c = ivec2(floor(ip + 0.5));
+      float s = 0.0, w = 0.0;
+      for (int j = -r.y; j <= r.y; j++)
+        for (int i = -r.x; i <= r.x; i++) {
+          vec2 q = abs(vec2(c + ivec2(i, j)) - ip);
+          vec2 k = clamp(0.5 * st + 0.5 - q, 0.0, 1.0);
+          float a = k.x * k.y;
+          s += a * fetch(c + ivec2(i, j));
+          w += a;
+        }
+      v = s / max(w, 1e-4);
+    } else {
+      vec2 f = fract(ip);
+      ivec2 i0 = ivec2(floor(ip));
+      vec4 wx = cubic(f.x), wy = cubic(f.y);
+      v = 0.0;
+      for (int j = 0; j < 4; j++) {
+        float r = 0.0;
+        for (int i = 0; i < 4; i++) r += wx[i] * fetch(i0 + ivec2(i - 1, j - 1));
+        v += wy[j] * r;
+      }
+    }
   } else {
     v = fetch(ivec2(floor(ip + 0.5)));
   }

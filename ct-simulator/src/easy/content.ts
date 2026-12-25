@@ -352,8 +352,14 @@ export const termById = (id: string): Term | null => GLOSSARY.find((t) => t.id =
 /* Dokunulan yapının sade adı                                           */
 /* ------------------------------------------------------------------ */
 
+const KAS = 'Yumuşak doku. İçindeki ince koyu çizgiler yağdır.';
+/** İlk eşleşen satır geçerlidir: özel adlar, benzer adlı genel satırlardan önce gelir. */
 const NAMES: [RegExp, string, string][] = [
-  [/yağ planı|mezorektal|perirenal|kaslar arası|karın içi yağ/, 'Yağ', 'Organların ve kasların arasını dolduran yağ. Sudan hafif olduğu için koyu gri görünür.'],
+  [/yağ planı|mezorektal|perirenal|kaslar arası yağ|karın içi yağ/, 'Yağ', 'Organların ve kasların arasını dolduran yağ. Sudan hafif olduğu için koyu gri görünür.'],
+  [/interkostal|sternokleido|levator skapula|subskapularis|geniohiyoid|spinatus/, 'Kas', KAS],
+  [/aort duvarı kals|koroner kals|prostat kals/, 'Kireçlenme', 'Damarda ya da dokuda biriken kalsiyum. Kemik gibi bembeyaz görünür.'],
+  [/^omurilik$|sakral sinir/, 'Omurilik ve sinirler', 'Beyinden vücuda giden sinir demeti. Omurganın içindeki kanaldan geçer.'],
+  [/protez kabının/, 'Protezin plastik yuvası', 'Metal başın içinde döndüğü plastik gömlek. Metalin tersine ışını az tutar.'],
   [/protez|asetabular kap|femoral stem|pedikül|^rod$/, 'Metal protez', 'Titanyum ve krom-kobalt alaşımı. Işını neredeyse tamamen durdurur.'],
   [/lateral ventrikül|3\. ventrikül|4\. ventrikül/, 'Beyin karıncığı (ventrikül)', 'İçi beyin omurilik sıvısı dolu boşluk. Su gibi olduğu için koyu görünür.'],
   [/omurilik sıvısı|sulkus|sisterna|silvian/, 'Beyin omurilik sıvısı', 'Beyni saran ve kıvrımların arasını dolduran sıvı.'],
@@ -386,31 +392,42 @@ const NAMES: [RegExp, string, string][] = [
   [/perikard|epikard/, 'Kalp çevresi', 'Kalbi saran zar ve ince yağ tabakası.'],
   [/LAD|RCA|koroner/, 'Kalp damarı (koroner)', 'Kalp kasını besleyen küçük atardamar.'],
   [/^aorta$/, 'Aort', 'Vücudun en büyük atardamarı. Kanı kalpten bütün organlara taşır.'],
-  [/IVC|SVC|iliak ven|renal ven|brakiyosefalik ven|juguler|azigos/, 'Toplardamar', 'Kirli kanı kalbe geri taşır.'],
-  [/portal|hepatik ven|SMV|splenik ven|mezenterik ven/, 'Karaciğer ve bağırsak toplardamarı', 'Bağırsaktan ve karaciğerden dönen kanı taşır.'],
-  [/arter|SMA|çölyak|karotis/, 'Atardamar', 'Temiz kanı organlara taşır.'],
+  [/IVC|SVC|iliak ven|renal ven|brakiyosefalik ven|subklavyen ven|juguler|azigos/, 'Toplardamar', 'Kirli kanı kalbe geri taşır.'],
+  [/portal|hepatik ven|SMV|IMV|splenik ven|mezenter(ik ven| toplardamarı)/, 'Karaciğer ve bağırsak toplardamarı', 'Bağırsaktan ve karaciğerden dönen kanı taşır.'],
+  [/arter|atardamar|SMA|IMA|çölyak|karotis|internal iliak|internal torasik/, 'Atardamar', 'Temiz kanı organlara taşır.'],
   [/özofagus/, 'Yemek borusu', 'Yiyecekleri mideye taşır.'],
   [/karaciğer|kaudat lob|lig\. teres/, 'Karaciğer', 'Karnın en büyük organı. Hastanın sağında durur.'],
+  [/safra kanalı/, 'Safra kanalı', 'Safrayı karaciğerden on iki parmak bağırsağına taşıyan ince boru.'],
   [/safra/, 'Safra kesesi', 'Safrayı depolar. İçi sıvı dolu olduğu için karaciğerden koyudur.'],
   [/dalak/, 'Dalak', 'Kanı süzer. Hastanın sol üst karnındadır.'],
   [/pankrea/, 'Pankreas', 'Sindirim enzimleri ve insülin üretir. Midenin arkasındadır.'],
-  [/^mide$/, 'Mide', 'Hasta sırtüstü yattığı için gaz önde, sıvı arkada toplanır.'],
-  [/duodenum|ince barsak/, 'İnce bağırsak', 'Besinlerin emildiği uzun boru. Kesitte halkalar hâlinde görünür.'],
-  [/kolon/, 'Kalın bağırsak', 'İçindeki dışkı ve gaz yüzünden benekli görünür.'],
+  [/^mide( |$)/, 'Mide', 'Hasta sırtüstü yattığı için gaz önde, sıvı arkada toplanır.'],
+  [/duodenum/, 'On iki parmak bağırsağı (duodenum)', 'İnce bağırsağın midenin hemen ardındaki ilk bölümü. Safra ve pankreas sıvısı buraya akar.'],
+  [/apendiks/, 'Apandis (apendiks)', 'Kör bağırsaktan çıkan, parmak gibi ince uzantı. İltihabına apandisit denir.'],
+  [/^çekum$/, 'Kör bağırsak (çekum)', 'Kalın bağırsağın başladığı geniş kese. Hastanın sağ alt karnındadır.'],
+  [/^rektum$/, 'Kalın bağırsağın son bölümü (rektum)', 'Dışkının atılmadan önce biriktiği düz bölüm. Kuyruk sokumunun önündedir.'],
+  [/anal kanal/, 'Makat kanalı', 'Bağırsağın son birkaç santimi. Çevresini sıkma kasları sarar.'],
+  [/ince barsak|^barsak gazı/, 'İnce bağırsak', 'Besinlerin emildiği uzun boru. Kesitte halkalar hâlinde görünür.'],
+  [/kolon|gaita/, 'Kalın bağırsak', 'İçindeki dışkı ve gaz yüzünden benekli görünür.'],
   [/adrenal/, 'Böbrek üstü bezi', 'Hormon üreten, ters V biçimli küçük bez.'],
-  [/böbrek|renal sinüs|renal pelvis/, 'Böbrek', 'Kanı süzüp idrar üretir. Kontrast maddeyi topladığı için parlar.'],
+  [/böbrek|renal sinüs|renal pelvis|kaliks/, 'Böbrek', 'Kanı süzüp idrar üretir. Kontrast maddeyi topladığı için parlar.'],
   [/üreter/, 'İdrar borusu (üreter)', 'İdrarı böbrekten mesaneye taşıyan ince boru.'],
   [/mesane/, 'İdrar torbası (mesane)', 'İçindeki idrar su yoğunluğundadır.'],
   [/prostat|seminal|spermatik/, 'Prostat ve çevresi', 'Mesanenin hemen altında yer alır.'],
-  [/tiroid (lobu|istmusu)/, 'Tiroit bezi', 'Doğal olarak iyot tuttuğu için kendiliğinden parlak görünür.'],
+  [/ses telleri/, 'Ses telleri', 'Soluk verirken titreşip sesi oluşturan iki kıvrım.'],
+  [/gırtlak (duvarı|\()/, 'Gırtlak', 'Soluk borusunun ağzı. Ses telleri burada, tiroit kıkırdağının içindedir.'],
+  [/tiroid (bezi|lobu|istmusu)/, 'Tiroit bezi', 'Doğal olarak iyot tuttuğu için kendiliğinden parlak görünür.'],
   [/lenf/, 'Lenf düğümü', 'Bağışıklık sisteminin küçük süzgeçleri.'],
-  [/uyluk kemiği|patella/, 'Uyluk kemiği', 'Vücudun en uzun kemiği. Dışı sert kabuk, içi ilik doludur.'],
-  [/leğen kemiği|sakrum/, 'Leğen kemiği', 'Omurga ile bacakları birbirine bağlar.'],
+  [/patella/, 'Diz kapağı', 'Dizin önündeki küçük, yuvarlak kemik.'],
+  [/uyluk kemiği/, 'Uyluk kemiği', 'Vücudun en uzun kemiği. Dışı sert kabuk, içi ilik doludur.'],
+  [/sakroiliyak/, 'Kuyruk sokumu eklemi (sakroiliyak)', 'Kuyruk sokumu kemiği ile leğen kemiği arasındaki dar eklem.'],
+  [/simfizis/, 'Çatı eklemi (simfizis)', 'İki leğen kemiğinin önde birleştiği kıkırdaklı yer.'],
+  [/^sakrum/, 'Kuyruk sokumu kemiği (sakrum)', 'Omurganın leğen kemikleri arasına oturan geniş son bölümü.'],
+  [/leğen kemiği/, 'Leğen kemiği', 'Omurga ile bacakları birbirine bağlar.'],
   [/kalça eklemi|fovea/, 'Kalça eklemi', 'Uyluk kemiği ile leğen kemiği arasındaki kıkırdaklı boşluk.'],
   [/kaburga/, 'Kaburga', 'Göğüs kafesini oluşturur. Eğik indiği için kesitte parça parça görünür.'],
-  [/kıkırdak|krikoid|epiglot/, 'Kıkırdak', 'Kemikten yumuşak, kastan sert esnek doku.'],
+  [/kıkırda[kğ]|krikoid|epiglot/, 'Kıkırdak', 'Kemikten yumuşak, kastan sert esnek doku.'],
   [/sternum/, 'Göğüs kemiği', 'Kaburgaların önde birleştiği yassı kemik.'],
-  [/levator kası/, 'Kas', 'Yumuşak doku. İçindeki ince koyu çizgiler yağdır.'],
   [/klavikula/, 'Köprücük kemiği', 'Omuzu göğüs kemiğine bağlar.'],
   [/skapula/, 'Kürek kemiği', 'Sırtın üst kısmındaki yassı kemik.'],
   [/humerus|radius|ulna/, 'Kol kemiği', 'Kolun içindeki uzun kemiklerden biri.'],
@@ -418,7 +435,7 @@ const NAMES: [RegExp, string, string][] = [
   [/spinal kanal/, 'Omurilik kanalı', 'Omuriliğin geçtiği kemik tünel.'],
   [/omurga|omur|disk/, 'Omurga', 'Vücudu taşır, içinden geçen omuriliği korur.'],
   [/diyafram/, 'Diyafram', 'Nefes almayı sağlayan ana kas. Göğüsle karnı ayırır.'],
-  [/psoas|iliakus|erektör|quadratus|gluteus|deltoid|omuz kuşağı|kas(ı|ları)?( |$)|obturator|sternokleido|trapez|semispinalis|splenius|oblikus|rektus kapitis|levator|skalen|pterigoid|temporalis|masseter|longus|rektus kılıfı|gövde duvarı|bacaklar|dil$/, 'Kas', 'Yumuşak doku. İçindeki ince koyu çizgiler yağdır.'],
+  [/psoas|iliakus|erektör|quadratus|gluteus|deltoid|omuz kuşağı|kas(ı|ları)?( |\)|$)|obturator|sternokleido|trapez|semispinalis|splenius|oblikus|rektus kapitis|levator|skalen|pterigoid|temporalis|masseter|longus|rektus kılıfı|adduktor|grasilis|latissimus|longissimus|iliokostalis|multifidus|pektineus|piriformis|femoris|romboid|sartorius|serratus|^teres|tensor fasya|vastus|gövde duvarı|bacaklar|dil$/, 'Kas', KAS],
   [/deri altı yağ|yağ|mediasten|timus|gövde boşluğu/, 'Yağ', 'Sudan hafif olduğu için koyu gri görünür.'],
   [/kafa derisi/, 'Kafa derisi', 'Derinin altındaki sıkı bağ dokusu tabakası.'],
   [/deri|kalça yarığı|burun|kulak/, 'Deri', 'Vücudun en dış tabakası.'],
@@ -426,6 +443,14 @@ const NAMES: [RegExp, string, string][] = [
   [/linea alba|tendon/, 'Bağ dokusu', 'Karın kaslarını ortada birleştiren şerit.'],
   [/parotis|submandibuler/, 'Tükürük bezi', 'Tükürük üreten bez.'],
 ];
+
+/** Sade adın yanında gösterilecek anatomik ad; sade ad zaten onu söylüyorsa null. */
+export function formalName(raw: string | null, name: string): string | null {
+  if (!raw || raw === 'gövde duvarı') return null;
+  const a = raw.toLocaleLowerCase('tr'), b = name.toLocaleLowerCase('tr');
+  // "Aort" ↔ "aorta" gibi neredeyse aynı adlar yinelenmez
+  return b.includes(a) || (a.startsWith(b) && a.length - b.length < 2) ? null : raw.replace(/barsak/g, 'bağırsak');
+}
 
 export function friendly(raw: string | null, hu: number): { name: string; info: string } {
   if (!raw) return { name: 'Boşluk (hava)', info: 'Burada vücut yok. Hava ışını hiç tutmadığı için siyahtır.' };
@@ -445,8 +470,8 @@ export function huWords(hu: number): string {
   if (hu < -30) return 'yağ';
   if (hu < 18) return 'su gibi';
   if (hu < 90) return 'yumuşak doku';
-  if (hu < 180) return 'kanı parlamış organ veya süngerimsi kemik';
-  if (hu < 600) return 'kontrast maddeli kan veya süngerimsi kemik';
+  if (hu < 180) return 'kontrastla parlamış organ veya süngerimsi kemik';
+  if (hu < 600) return 'kontrast maddeli kan ya da kemik';
   if (hu < 2600) return 'sert kemik';
   return 'metal';
 }
