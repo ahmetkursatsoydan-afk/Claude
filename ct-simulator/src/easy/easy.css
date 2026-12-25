@@ -218,7 +218,8 @@
 .ez-viewer .ori.l { left: 10px; top: 50%; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); }
 .ez-viewer .ori.r { right: 10px; top: 50%; writing-mode: vertical-rl; transform: translateY(-50%); }
 .ez-viewer .ori.t { top: 8px; left: 50%; transform: translateX(-50%); }
-.ez-viewer .cmp { position: absolute; bottom: 12px; padding: 5px 11px; border-radius: 7px; font-weight: 650; font-size: 15px; line-height: 1.25; max-width: 44%; pointer-events: none; }
+.ez-viewer .half { position: absolute; top: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+.ez-viewer .cmp { position: absolute; bottom: 12px; padding: 5px 11px; border-radius: 7px; font-weight: 650; font-size: 15px; line-height: 1.25; width: max-content; max-width: 210px; pointer-events: none; }
 .ez-viewer .cmp.a { left: 34px; background: #fff; color: var(--ink); }
 .ez-viewer .cmp.b { right: 34px; background: var(--ray); color: #231a00; text-align: right; }
 .ez-viewer .wait { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 15px; white-space: nowrap; pointer-events: none; }
@@ -307,7 +308,7 @@
   .ez-viewer .chips button { flex: 1; padding: 0 6px !important; }
   .ez-viewer .pin { max-width: 66%; font-size: 14.5px; padding: 7px 11px; }
   .ez-viewer .pin b { font-size: 16.5px; }
-  .ez-viewer .cmp { font-size: 13.5px; padding: 4px 9px; }
+  .ez-viewer .cmp { font-size: 13.5px; padding: 4px 9px; max-width: 142px; }
   .ez-viewer .cmp.a { left: 22px; }
   .ez-viewer .cmp.b { right: 22px; }
 }

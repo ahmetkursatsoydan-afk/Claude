@@ -294,8 +294,12 @@ export function EasyViewer() {
           <span className="ori t">Ön</span>
           {B && (
             <>
-              <span className="cmp a">Senin çekimin</span>
-              <span className="cmp b">{R.whatIfs.find((x) => x.id === e.what?.id)?.label}</span>
+              <div className="half" style={{ left: 0, width: `${wipe * 100}%` }}>
+                <span className="cmp a">Senin çekimin</span>
+              </div>
+              <div className="half" style={{ right: 0, width: `${(1 - wipe) * 100}%` }}>
+                <span className="cmp b">{R.whatIfs.find((x) => x.id === e.what?.id)?.label}</span>
+              </div>
               <Wipe
                 v={wipe}
                 set={(v) => {
