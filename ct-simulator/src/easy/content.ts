@@ -356,7 +356,18 @@ const KAS = 'Yumuşak doku. İçindeki ince koyu çizgiler yağdır.';
 /** İlk eşleşen satır geçerlidir: özel adlar, benzer adlı genel satırlardan önce gelir. */
 const NAMES: [RegExp, string, string][] = [
   [/yağ planı|mezorektal|perirenal|kaslar arası yağ|karın içi yağ/, 'Yağ', 'Organların ve kasların arasını dolduran yağ. Sudan hafif olduğu için koyu gri görünür.'],
-  [/interkostal|sternokleido|levator skapula|subskapularis|geniohiyoid|spinatus/, 'Kas', KAS],
+  [/interkostal|sternokleido|levator skapula|subskapularis|(geni|mil|om)ohiyoid|spinatus|subklavius|damak kasları|stiloid kasları|dudak kası|yanak kası|yüz kasları/, 'Kas', KAS],
+  [/^dil( \(|$)/, 'Dil', 'Neredeyse tümü kastır. İçindeki yağ yüzünden boyun kaslarından biraz koyu görünür.'],
+  [/parotis|submandibuler|tükürük/, 'Tükürük bezi', 'Tükürük üretir. İçinde yağ bulunduğu için kaslardan koyu görünebilir.'],
+  [/bademcik/, 'Bademcik (tonsil)', 'Boğazın iki yanındaki bağışıklık dokusu.'],
+  [/yumuşak damak/, 'Yumuşak damak', 'Ağzın tavanının arkadaki hareketli bölümü. Küçük dil de buna bağlıdır.'],
+  [/ağız içi doku/, 'Diş eti ve damak dokusu', 'Çene kemiklerini ve ağzın içini örten yumuşak doku.'],
+  [/^maksilla \(diş/, 'Üst çene kemiği', 'Üst dişlerin köklerini tutar. Hemen üstünde sinüs boşluğu vardır.'],
+  [/^mandibula$/, 'Alt çene kemiği', 'Yüzün tek hareketli kemiği. Alt dişleri taşır.'],
+  [/mandibular kanal/, 'Alt çene siniri kanalı', 'Alt dişlerin siniri bu kemik tünelden geçer. Diş hekimi iğneyi bu sinire yapar.'],
+  [/metal diş dolgusu/, 'Metal diş dolgusu', 'Işını neredeyse tamamen durdurur. Çevresine çizgiler saçar.'],
+  [/brakiyal pleksus/, 'Kol sinirleri (brakiyal pleksus)', 'Boyundan çıkıp kola giden sinir demetleri.'],
+  [/retromandibular ven|yüz veni/, 'Toplardamar', 'Kirli kanı kalbe geri taşır.'],
   [/aort duvarı kals|koroner kals|prostat kals/, 'Kireçlenme', 'Damarda ya da dokuda biriken kalsiyum. Kemik gibi bembeyaz görünür.'],
   [/^omurilik$|sakral sinir/, 'Omurilik ve sinirler', 'Beyinden vücuda giden sinir demeti. Omurganın içindeki kanaldan geçer.'],
   [/protez kabının/, 'Protezin plastik yuvası', 'Metal başın içinde döndüğü plastik gömlek. Metalin tersine ışını az tutar.'],
@@ -435,13 +446,12 @@ const NAMES: [RegExp, string, string][] = [
   [/spinal kanal/, 'Omurilik kanalı', 'Omuriliğin geçtiği kemik tünel.'],
   [/omurga|omur|disk/, 'Omurga', 'Vücudu taşır, içinden geçen omuriliği korur.'],
   [/diyafram/, 'Diyafram', 'Nefes almayı sağlayan ana kas. Göğüsle karnı ayırır.'],
-  [/psoas|iliakus|erektör|quadratus|gluteus|deltoid|omuz kuşağı|kas(ı|ları)?( |\)|$)|obturator|sternokleido|trapez|semispinalis|splenius|oblikus|rektus kapitis|levator|skalen|pterigoid|temporalis|masseter|longus|rektus kılıfı|adduktor|grasilis|latissimus|longissimus|iliokostalis|multifidus|pektineus|piriformis|femoris|romboid|sartorius|serratus|^teres|tensor fasya|vastus|gövde duvarı|bacaklar|dil$/, 'Kas', KAS],
+  [/psoas|iliakus|erektör|quadratus|gluteus|deltoid|omuz kuşağı|kas(ı|ları)?( |\)|$)|obturator|sternokleido|trapez|semispinalis|splenius|oblikus|rektus kapitis|levator|skalen|pterigoid|temporalis|masseter|longus|rektus kılıfı|adduktor|grasilis|latissimus|longissimus|iliokostalis|multifidus|pektineus|piriformis|femoris|romboid|sartorius|serratus|^teres|tensor fasya|vastus|gövde duvarı|bacaklar/, 'Kas', KAS],
   [/deri altı yağ|yağ|mediasten|timus|gövde boşluğu/, 'Yağ', 'Sudan hafif olduğu için koyu gri görünür.'],
   [/kafa derisi/, 'Kafa derisi', 'Derinin altındaki sıkı bağ dokusu tabakası.'],
   [/deri|kalça yarığı|burun|kulak/, 'Deri', 'Vücudun en dış tabakası.'],
   [/masa/, 'Hasta masası', 'Işını az tutsun diye karbon fiberden yapılır.'],
   [/linea alba|tendon/, 'Bağ dokusu', 'Karın kaslarını ortada birleştiren şerit.'],
-  [/parotis|submandibuler/, 'Tükürük bezi', 'Tükürük üreten bez.'],
 ];
 
 /** Sade adın yanında gösterilecek anatomik ad; sade ad zaten onu söylüyorsa null. */
