@@ -56,22 +56,35 @@ export interface Sheet {
   p: Float32Array;
 }
 
-export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: number; yTop: number; steps: number }): Sheet {
-  const { s } = o;
-  const I = Math.round(o.w / s) + 1, J = Math.round((o.z1 - o.z0) / s) + 1, N = I * J;
-  const p = new Float32Array(N * 3), q = new Float32Array(N * 3);
+/** Kaba ızgarada düşürür, sonra ince ızgarada kıvrımları oturtur. */
+export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: number; yTop: number }): Sheet {
+  const S = o.s * 2;
+  const Ic = Math.round(o.w / S) + 1, Jc = Math.round((o.z1 - o.z0) / S) + 1;
+  const c = new Float32Array(Ic * Jc * 3);
   const slack = 0.982, rot = 0.018;
+  for (let j = 0; j < Jc; j++)
+    for (let i = 0; i < Ic; i++) {
+      const a = (i - (Ic - 1) / 2) * S * slack + 9, b = j * S * slack, k = 3 * (j * Ic + i);
+      c[k] = a - b * rot + 6;
+      c[k + 1] = o.yTop - 6 + 12 * (valueNoise3(a / 60 + 9, b / 60 + 9, 0.5, 3) - 0.5);
+      c[k + 2] = o.z0 + b + a * rot * 0.6;
+    }
+  settle(col, c, Ic, Jc, S, 85, 6, 9);
+  // inceltme: ara düğümler komşuların ortasına
+  const I = 2 * Ic - 1, J = 2 * Jc - 1, p = new Float32Array(I * J * 3);
   for (let j = 0; j < J; j++)
     for (let i = 0; i < I; i++) {
-      const a = (i - (I - 1) / 2) * s * slack + 9, b = j * s * slack, k = 3 * (j * I + i);
-      p[k] = a - b * rot + 6;
-      p[k + 1] = o.yTop - 6 + 10 * (valueNoise3(a / 60 + 9, b / 60 + 9, 0.5, 3) - 0.5);
-      p[k + 2] = o.z0 + b + a * rot * 0.6;
-      q[k] = p[k];
-      q[k + 1] = p[k + 1];
-      q[k + 2] = p[k + 2];
+      const i0 = i >> 1, i1 = (i + 1) >> 1, j0 = j >> 1, j1 = (j + 1) >> 1, k = 3 * (j * I + i);
+      for (let q = 0; q < 3; q++) p[k + q] = (c[3 * (j0 * Ic + i0) + q] + c[3 * (j0 * Ic + i1) + q] + c[3 * (j1 * Ic + i0) + q] + c[3 * (j1 * Ic + i1) + q]) / 4;
+      p[k + 1] += 2.4 * (valueNoise3(p[k] / 22 + 40, p[k + 2] / 22 + 40, 0.5, 7) - 0.5);
     }
-  // bağlar: komşu, çapraz (kayma) ve iki atlamalı (eğilme)
+  settle(col, p, I, J, o.s, 38, 6, 5);
+  return { I, J, s: o.s, p };
+}
+
+function settle(col: SdfGrid, p: Float32Array, I: number, J: number, s: number, steps: number, iters: number, vmax: number) {
+  const q = p.slice();
+  // bağlar: komşu, çapraz (kayma) ve üç atlamalı (eğilme)
   const A: number[] = [], L: number[] = [], K: number[] = [];
   const add = (a: number, b: number, l: number, k: number) => {
     A.push(a * 3, b * 3);
@@ -92,18 +105,18 @@ export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: n
     }
   const ai = new Int32Array(A), al = new Float32Array(L), ak = new Float32Array(K);
   const T = 4.5, e = 5;
-  for (let st = 0; st < o.steps; st++) {
-    const damp = st < o.steps * 0.6 ? 0.975 : 0.9;
+  for (let st = 0; st < steps; st++) {
+    const damp = st < steps * 0.6 ? 0.975 : 0.9;
     for (let k = 0; k < p.length; k += 3) {
       for (let c = 0; c < 3; c++) {
         const cur = p[k + c];
         let v = (cur - q[k + c]) * damp + (c === 1 ? 0.55 : 0);
-        v = v > 9 ? 9 : v < -9 ? -9 : v;
+        v = v > vmax ? vmax : v < -vmax ? -vmax : v;
         q[k + c] = cur;
         p[k + c] = cur + v;
       }
     }
-    for (let it = 0; it < 7; it++)
+    for (let it = 0; it < iters; it++)
       for (let n = 0; n < al.length; n++) {
         const a = ai[2 * n], b = ai[2 * n + 1];
         const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2];
@@ -122,7 +135,7 @@ export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: n
       const d = col.at(x, y, z);
       if (d >= T) continue;
       let gx = col.at(x + e, y, z) - col.at(x - e, y, z), gy = col.at(x, y + e, z) - col.at(x, y - e, z), gz = col.at(x, y, z + e) - col.at(x, y, z - e);
-      const l = Math.hypot(gx, gy, gz) || 1;
+      const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
       gx /= l;
       gy /= l;
       gz /= l;
@@ -137,7 +150,6 @@ export function drape(col: SdfGrid, o: { w: number; z0: number; z1: number; s: n
       q[k + 2] += (p[k + 2] - q[k + 2]) * fr;
     }
   }
-  return { I, J, s, p };
 }
 
 export function sheetMesh(sh: Sheet, uvMm: number): { pos: Float32Array; nor: Float32Array; uv: Float32Array; idx: Uint32Array } {

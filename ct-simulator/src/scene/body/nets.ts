@@ -60,7 +60,21 @@ export function surfaceNets(sdf: Sdf, box: [number, number, number, number, numb
             n++;
           }
           vid[q] = pos.length / 3;
-          pos.push(bx + (i + x / n) * h, by + (j + y / n) * h, bz + (k + z / n) * h);
+          x /= n;
+          y /= n;
+          z /= n;
+          // yüzeye oturtma: hücre içi üç doğrusal türev yönünde tek adım
+          const X = 1 - x, Y = 1 - y, Z = 1 - z;
+          let gx = ((corner[1] - corner[0]) * Y + (corner[3] - corner[2]) * y) * Z + ((corner[5] - corner[4]) * Y + (corner[7] - corner[6]) * y) * z;
+          let gy = ((corner[2] - corner[0]) * X + (corner[3] - corner[1]) * x) * Z + ((corner[6] - corner[4]) * X + (corner[7] - corner[5]) * x) * z;
+          let gz = ((corner[4] - corner[0]) * X + (corner[5] - corner[1]) * x) * Y + ((corner[6] - corner[2]) * X + (corner[7] - corner[3]) * x) * y;
+          const gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+          const wx = bx + (i + x) * h, wy = by + (j + y) * h, wz = bz + (k + z) * h;
+          const d = Math.max(-h * 0.7, Math.min(h * 0.7, (sdf(wx, wy, wz) * h) / Math.max(0.5 * h, gl)));
+          gx /= gl;
+          gy /= gl;
+          gz /= gl;
+          pos.push(wx - gx * d, wy - gy * d, wz - gz * d);
         }
   // yüzeyler: işaret değiştiren her ızgara kenarı dört hücreyi birleştirir
   const idx: number[] = [];
@@ -81,30 +95,16 @@ export function surfaceNets(sdf: Sdf, box: [number, number, number, number, numb
           if (i > 0 && j > 0 && v0 !== val[q + sz] < 0) quad(vid[q - 1 - sy], vid[q - sy], vid[q], vid[q - 1], !v0);
         }
   const P = new Float32Array(pos), N = new Float32Array(pos.length);
-  const e = h * 0.45;
+  // normaller: dört noktalı (tetrahedral) türev
+  const e = h * 0.4;
   for (let v = 0; v < P.length; v += 3) {
-    let x = P[v], y = P[v + 1], z = P[v + 2];
-    let gx = 0, gy = 0, gz = 0;
-    for (let it = 0; it < 2; it++) {
-      gx = sdf(x + e, y, z) - sdf(x - e, y, z);
-      gy = sdf(x, y + e, z) - sdf(x, y - e, z);
-      gz = sdf(x, y, z + e) - sdf(x, y, z - e);
-      const l = Math.hypot(gx, gy, gz) || 1;
-      gx /= l;
-      gy /= l;
-      gz /= l;
-      if (it) break;
-      const d = Math.max(-h, Math.min(h, sdf(x, y, z) / Math.max(0.5, l / (2 * e))));
-      x -= gx * d;
-      y -= gy * d;
-      z -= gz * d;
-    }
-    P[v] = x;
-    P[v + 1] = y;
-    P[v + 2] = z;
-    N[v] = gx;
-    N[v + 1] = gy;
-    N[v + 2] = gz;
+    const x = P[v], y = P[v + 1], z = P[v + 2];
+    const a = sdf(x + e, y - e, z - e), b = sdf(x - e, y - e, z + e), c = sdf(x - e, y + e, z - e), d = sdf(x + e, y + e, z + e);
+    const gx = a - b - c + d, gy = -a - b + c + d, gz = -a + b - c + d;
+    const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+    N[v] = gx / l;
+    N[v + 1] = gy / l;
+    N[v + 2] = gz / l;
   }
   return { pos: P, nor: N, idx: new Uint32Array(idx) };
 }

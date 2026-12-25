@@ -24,63 +24,178 @@ function rand(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-export function floorTexture(): THREE.CanvasTexture {
+/** Vinil zemin: ince benekli, neredeyse düz renk; hafif parlaklık değişimi için ayrı pürüz haritası. */
+export function floorTexture(): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
   const [c, g] = canvas(1024, 1024);
   const r = rand(7);
-  g.fillStyle = '#c9c6bd';
+  g.fillStyle = '#a9aca6';
   g.fillRect(0, 0, 1024, 1024);
-  // vinil benekleri
-  for (let i = 0; i < 9000; i++) {
-    const v = 150 + Math.floor(r() * 80);
-    g.fillStyle = `rgba(${v},${v - 4},${v - 12},${0.25 + r() * 0.35})`;
-    g.fillRect(r() * 1024, r() * 1024, 1 + r() * 3, 1 + r() * 3);
-  }
-  // karo derzleri (60 cm)
-  g.strokeStyle = 'rgba(90,88,80,0.35)';
-  g.lineWidth = 2;
-  for (let i = 0; i <= 4; i++) {
+  for (let i = 0; i < 26000; i++) {
+    const v = r();
+    g.fillStyle = v < 0.45 ? `rgba(126,130,126,${0.25 + r() * 0.4})` : v < 0.85 ? `rgba(198,200,193,${0.25 + r() * 0.4})` : `rgba(104,122,126,${0.3 + r() * 0.3})`;
+    const s = 0.8 + r() * r() * 3.2;
     g.beginPath();
-    g.moveTo(i * 256, 0);
-    g.lineTo(i * 256, 1024);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(0, i * 256);
-    g.lineTo(1024, i * 256);
-    g.stroke();
+    g.ellipse(r() * 1024, r() * 1024, s, s * (0.5 + r() * 0.5), r() * 3, 0, 7);
+    g.fill();
   }
-  return tex(c, [3.4, 3.4]);
+  // kaynak dikişi (2 m'lik rulolar)
+  g.strokeStyle = 'rgba(92,98,98,0.5)';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(512, 0);
+  g.lineTo(512, 1024);
+  g.stroke();
+  const [d, q] = canvas(256, 256);
+  q.fillStyle = '#7a7a7a';
+  q.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 260; i++) {
+    const x = r() * 256, y = r() * 256, s = 10 + r() * 46, e = q.createRadialGradient(x, y, 0, x, y, s);
+    const v = r() < 0.5 ? '255,255,255' : '0,0,0';
+    e.addColorStop(0, `rgba(${v},0.07)`);
+    e.addColorStop(1, `rgba(${v},0)`);
+    q.fillStyle = e;
+    q.fillRect(x - s, y - s, 2 * s, 2 * s);
+  }
+  return { map: tex(c, [4.2, 4.8]), rough: tex(d, [2, 2], false) };
 }
 
-export function wallTexture(): THREE.CanvasTexture {
-  const [c, g] = canvas(512, 512);
+/** Duvar boyası: köşe, tavan ve süpürgelik yakınında ortam karartması dokuya işlenir. */
+export function wallTexture(color: string, w: number, h: number): THREE.CanvasTexture {
+  const W = 1024, H = Math.max(128, Math.round((1024 * h) / w));
+  const [c, g] = canvas(W, H);
+  g.fillStyle = color;
+  g.fillRect(0, 0, W, H);
   const r = rand(3);
-  g.fillStyle = '#e9ebe8';
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 3000; i++) {
-    const v = 220 + Math.floor(r() * 30);
-    g.fillStyle = `rgba(${v},${v},${v},0.25)`;
-    g.fillRect(r() * 512, r() * 512, 2, 2);
+  for (let i = 0; i < 1800; i++) {
+    g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.018)';
+    g.fillRect(r() * W, r() * H, 2 + r() * 5, 2 + r() * 5);
   }
-  return tex(c, [4, 2]);
+  const k = W / w;
+  const edge = (x0: number, y0: number, x1: number, y1: number, a: number) => {
+    const e = g.createLinearGradient(x0, y0, x1, y1);
+    e.addColorStop(0, `rgba(24,32,38,${a})`);
+    e.addColorStop(0.35, `rgba(24,32,38,${a * 0.36})`);
+    e.addColorStop(1, 'rgba(24,32,38,0)');
+    g.fillStyle = e;
+    g.fillRect(0, 0, W, H);
+  };
+  edge(0, 0, 0, 0.7 * k, 0.2);
+  edge(0, H, 0, H - 0.85 * k, 0.34);
+  edge(0, 0, 0.9 * k, 0, 0.26);
+  edge(W, 0, W - 0.9 * k, 0, 0.26);
+  return tex(c);
 }
 
-export function ceilingTexture(): THREE.CanvasTexture {
-  const [c, g] = canvas(512, 512);
-  g.fillStyle = '#f2f2ef';
-  g.fillRect(0, 0, 512, 512);
-  g.strokeStyle = 'rgba(150,150,150,0.5)';
-  g.lineWidth = 3;
-  for (let i = 0; i <= 4; i++) {
+/** Asma tavan: 60×60 cm taş yünü levhalar */
+export function ceilingTexture(nx: number, nz: number): THREE.CanvasTexture {
+  const [c, g] = canvas(256, 256);
+  g.fillStyle = '#e4e5e2';
+  g.fillRect(0, 0, 256, 256);
+  const r = rand(19);
+  for (let i = 0; i < 1500; i++) {
+    g.fillStyle = `rgba(120,122,120,${0.12 + r() * 0.2})`;
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 1.6, 1 + r() * 1.2);
+  }
+  g.strokeStyle = '#f4f5f3';
+  g.lineWidth = 9;
+  g.strokeRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(90,94,94,0.55)';
+  g.lineWidth = 1.6;
+  g.strokeRect(5.5, 5.5, 245, 245);
+  return tex(c, [nx, nz]);
+}
+
+/** Tavandaki ışıklı gökyüzü paneli (hastanın yattığı yerden göreceği) */
+export function skyTexture(): THREE.CanvasTexture {
+  const W = 1152, H = 768, [c, g] = canvas(W, H);
+  const sky = g.createLinearGradient(0, 0, W * 0.4, H);
+  sky.addColorStop(0, '#2f7fd0');
+  sky.addColorStop(0.55, '#6db3ea');
+  sky.addColorStop(1, '#b9def6');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+  const r = rand(77);
+  const puff = (x: number, y: number, s: number) => {
+    for (let i = 0; i < 46; i++) {
+      const a = r() * 6.28, d = Math.sqrt(r()) * s, px = x + Math.cos(a) * d * 1.9, py = y + Math.sin(a) * d * 0.62, q = s * (0.25 + r() * 0.42);
+      const e = g.createRadialGradient(px, py - q * 0.2, 0, px, py, q);
+      e.addColorStop(0, 'rgba(255,255,255,0.32)');
+      e.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = e;
+      g.fillRect(px - q, py - q, 2 * q, 2 * q);
+    }
+  };
+  for (const [x, y, s] of [[250, 520, 120], [430, 600, 150], [760, 250, 110], [930, 330, 90], [600, 90, 60], [1080, 640, 90]]) puff(x, y, s);
+  // köşelerden sarkan yapraklı dallar
+  const branch = (x: number, y: number, a: number, l: number, w: number) => {
+    if (l < 14) return;
+    const nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l;
+    g.strokeStyle = '#4a3a2c';
+    g.lineWidth = w;
+    g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(i * 128, 0);
-    g.lineTo(i * 128, 512);
+    g.moveTo(x, y);
+    g.lineTo(nx, ny);
     g.stroke();
+    for (let i = 0; i < 9; i++) {
+      const t = r(), px = x + (nx - x) * t + (r() - 0.5) * 34, py = y + (ny - y) * t + (r() - 0.5) * 34;
+      g.save();
+      g.translate(px, py);
+      g.rotate(r() * 6.28);
+      g.fillStyle = ['#5f9e3a', '#7fb94a', '#4b8431', '#a3cf5e'][(r() * 4) | 0];
+      g.beginPath();
+      g.ellipse(0, 0, 15 + r() * 8, 6 + r() * 3, 0, 0, 7);
+      g.fill();
+      g.restore();
+    }
+    branch(nx, ny, a + (r() - 0.35) * 0.9, l * 0.8, w * 0.72);
+    if (r() < 0.75) branch(nx, ny, a - 0.35 - r() * 0.6, l * 0.62, w * 0.6);
+  };
+  branch(-20, 40, 0.45, 150, 15);
+  branch(W + 10, 90, 2.5, 130, 13);
+  branch(W + 10, H - 40, 3.5, 120, 11);
+  // levha birleşimleri
+  g.strokeStyle = 'rgba(235,238,238,0.95)';
+  g.lineWidth = 7;
+  for (const x of [W / 3, (2 * W) / 3]) {
     g.beginPath();
-    g.moveTo(0, i * 128);
-    g.lineTo(512, i * 128);
+    g.moveTo(x, 0);
+    g.lineTo(x, H);
     g.stroke();
   }
-  return tex(c, [4, 4]);
+  g.beginPath();
+  g.moveTo(0, H / 2);
+  g.lineTo(W, H / 2);
+  g.stroke();
+  return tex(c);
+}
+
+/** Zemindeki temas gölgeleri: [x, z, genişlik, derinlik, bulanıklık, koyuluk] metre */
+export function contactTexture(x0: number, z0: number, w: number, d: number, boxes: [number, number, number, number, number, number][]): THREE.CanvasTexture {
+  const K = 90, W = Math.round(w * K), H = Math.round(d * K), [c, g] = canvas(W, H);
+  const wall = (a: number, b: number, e: number, f: number, k: number) => {
+    const q = g.createLinearGradient(a, b, e, f);
+    q.addColorStop(0, `rgba(10,16,20,${k})`);
+    q.addColorStop(0.4, `rgba(10,16,20,${k * 0.32})`);
+    q.addColorStop(1, 'rgba(10,16,20,0)');
+    g.fillStyle = q;
+    g.fillRect(0, 0, W, H);
+  };
+  const E = 0.8 * K;
+  wall(0, 0, E, 0, 0.32);
+  wall(W, 0, W - E, 0, 0.32);
+  wall(0, 0, 0, E, 0.32);
+  wall(0, H, 0, H - E, 0.32);
+  for (const [x, z, bw, bd, blur, a] of boxes) {
+    g.save();
+    g.filter = `blur(${blur * K}px)`;
+    g.fillStyle = `rgba(8,13,17,${a})`;
+    g.fillRect((x - bw / 2 - x0) * K, (z - bd / 2 - z0) * K, bw * K, bd * K);
+    g.restore();
+  }
+  const t = tex(c);
+  t.anisotropy = 2;
+  return t;
 }
 
 export function signTexture(lines: string[], bg = '#ffd400', fg = '#111', trefoil = true): THREE.CanvasTexture {
@@ -155,22 +270,40 @@ export function screenTexture(draw: (g: CanvasRenderingContext2D, w: number, h: 
   return { texture: t, redraw };
 }
 
+/** Minder: mat suni deri, enine dikişler */
 export function mattressTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(256, 1024);
-  g.fillStyle = '#4d5f73';
+  g.fillStyle = '#3c4c5a';
   g.fillRect(0, 0, 256, 1024);
   const r = rand(11);
-  for (let i = 0; i < 4000; i++) {
-    g.fillStyle = `rgba(255,255,255,${r() * 0.05})`;
-    g.fillRect(r() * 256, r() * 1024, 2, 2);
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = r() < 0.5 ? `rgba(255,255,255,${r() * 0.035})` : `rgba(0,0,0,${r() * 0.05})`;
+    g.fillRect(r() * 256, r() * 1024, 2, 1.5);
   }
-  g.strokeStyle = 'rgba(20,30,40,0.5)';
-  g.lineWidth = 3;
-  for (let y = 0; y < 1024; y += 170) {
-    g.beginPath();
-    g.moveTo(0, y);
-    g.lineTo(256, y);
-    g.stroke();
+  for (let y = 128; y < 1024; y += 256) {
+    const e = g.createLinearGradient(0, y - 9, 0, y + 9);
+    e.addColorStop(0, 'rgba(0,0,0,0)');
+    e.addColorStop(0.45, 'rgba(0,0,0,0.42)');
+    e.addColorStop(0.55, 'rgba(0,0,0,0.42)');
+    e.addColorStop(1, 'rgba(255,255,255,0.05)');
+    g.fillStyle = e;
+    g.fillRect(0, y - 9, 256, 18);
   }
   return tex(c);
+}
+
+/** Karbon fiber dokuma */
+export function carbonTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(64, 64);
+  for (let y = 0; y < 8; y++)
+    for (let x = 0; x < 8; x++) {
+      const o = (x + y) % 4 < 2;
+      const e = o ? g.createLinearGradient(x * 8, 0, x * 8 + 8, 0) : g.createLinearGradient(0, y * 8, 0, y * 8 + 8);
+      e.addColorStop(0, '#17191c');
+      e.addColorStop(0.5, o ? '#34383d' : '#2a2e32');
+      e.addColorStop(1, '#17191c');
+      g.fillStyle = e;
+      g.fillRect(x * 8, y * 8, 8, 8);
+    }
+  return tex(c, [1, 1]);
 }

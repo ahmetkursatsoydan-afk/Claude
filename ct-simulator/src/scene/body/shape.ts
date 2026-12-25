@@ -19,6 +19,8 @@ export const smin = (a: number, b: number, k: number): number => {
   return (a < b ? a : b) - (h > 0 ? (h * h) / (4 * k) : 0);
 };
 export const smax = (a: number, b: number, k: number): number => -smin(-a, -b, k);
+/** Math.hypot sıcak döngüde çok yavaş */
+const hyp = (a: number, b: number, c = 0): number => Math.sqrt(a * a + b * b + c * c);
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
@@ -35,8 +37,10 @@ function elli(x: number, y: number, z: number, cx: number, cy: number, cz: numbe
 /** İki ucu farklı yarıçaplı kapsül */
 function cone(x: number, y: number, z: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, ra: number, rb: number): number {
   const ux = bx - ax, uy = by - ay, uz = bz - az;
-  const t = clamp(((x - ax) * ux + (y - ay) * uy + (z - az) * uz) / (ux * ux + uy * uy + uz * uz), 0, 1);
-  return Math.hypot(x - ax - ux * t, y - ay - uy * t, z - az - uz * t) - (ra + (rb - ra) * t);
+  let t = ((x - ax) * ux + (y - ay) * uy + (z - az) * uz) / (ux * ux + uy * uy + uz * uz);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = x - ax - ux * t, dy = y - ay - uy * t, dz = z - az - uz * t;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) - (ra + (rb - ra) * t);
 }
 
 /** z'ye göre değişen süperelips kesitlerden oluşan gövde (1 mm tablolu, birinci derece uzaklık). */
@@ -51,21 +55,28 @@ class Loft {
       this.t.set([s.cy, s.rx, s.ry, s.n], i * 4);
     }
   }
-  private f(ax: number, y: number, u: number): number {
-    const i = Math.min(this.n - 2, Math.max(0, Math.floor(u))), w = clamp(u - i, 0, 1), t = this.t, o = i * 4;
-    const cy = t[o] + (t[o + 4] - t[o]) * w, rx = t[o + 1] + (t[o + 5] - t[o + 1]) * w, ry = t[o + 2] + (t[o + 6] - t[o + 2]) * w, n = t[o + 3] + (t[o + 7] - t[o + 3]) * w;
-    const A = ax / rx, B = Math.abs(y - cy) / ry;
-    return n < 2.01 ? Math.sqrt(A * A + B * B) : Math.pow(Math.pow(A, n) + Math.pow(B, n), 1 / n);
-  }
+  /** Tek değerlendirmede değer ve çözümsel türev */
   d(x: number, y: number, z: number): number {
-    const ax = Math.abs(x), u = clamp(z - this.z0, 0, this.n - 1), e = 1.5;
-    const g = this.f(ax, y, u);
-    const gx = (this.f(ax + e, y, u) - this.f(Math.abs(ax - e), y, u)) / (2 * e);
-    const gy = (this.f(ax, y + e, u) - this.f(ax, y - e, u)) / (2 * e);
-    const gz = (this.f(ax, y, u + e) - this.f(ax, y, u - e)) / (2 * e);
-    const d = (g - 1) / Math.max(0.004, Math.hypot(gx, gy, gz));
+    const u = clamp(z - this.z0, 0, this.n - 1);
+    const i = Math.min(this.n - 2, u | 0), w = u - i, t = this.t, o = i * 4;
+    const cy1 = t[o + 4] - t[o], rx1 = t[o + 5] - t[o + 1], ry1 = t[o + 6] - t[o + 2];
+    const cy = t[o] + cy1 * w, rx = t[o + 1] + rx1 * w, ry = t[o + 2] + ry1 * w, n = t[o + 3] + (t[o + 7] - t[o + 3]) * w;
+    const A = Math.abs(x) / rx + 1e-9, B = Math.abs(y - cy) / ry + 1e-9;
+    let g: number, gx: number, gy: number;
+    if (n < 2.01) {
+      g = Math.sqrt(A * A + B * B);
+      gx = A / (g * rx);
+      gy = B / (g * ry);
+    } else {
+      const An = Math.pow(A, n), Bn = Math.pow(B, n), S = An + Bn;
+      g = Math.pow(S, 1 / n);
+      gx = (g * An) / (S * A * rx);
+      gy = (g * Bn) / (S * B * ry);
+    }
+    const gz = gx * A * rx1 + gy * B * ry1 + (y > cy ? gy : -gy) * cy1;
+    const d = (g - 1) / Math.sqrt(gx * gx + gy * gy + gz * gz);
     const oz = Math.abs(z - this.z0 - u);
-    return oz > 0 ? Math.hypot(Math.max(0, d), oz) : d;
+    return oz > 0 ? hyp(Math.max(0, d), oz) : d;
   }
 }
 
@@ -134,7 +145,7 @@ function headSdf(head: Loft): Sdf {
   return (x, y, z) => {
     const ax = Math.abs(x);
     let d = head.d(ax, y, z);
-    if (d > 60) return d;
+    if (d > 34 || d < -30) return d;
     if (z > 70) {
       // elmacık, çene, dudak çevresi
       d = smin(d, elli(ax, y, z, 47, -45, 131, 21, 25, 15), 20);
@@ -151,7 +162,7 @@ function headSdf(head: Loft): Sdf {
       // kapalı göz: küre üzerinde göz kapağı ve kirpik oluğu
       let eye = elli(ax, y, z, 32.5, -63.5, 111, 15, 14.6, 12.6);
       const lash = 114.6 - 2.6 * ((ax - 32.5) / 14) ** 2;
-      eye = smax(eye, -(Math.hypot(z - lash, (y + 78) * 0.35) - 0.9), 1.6);
+      eye = smax(eye, -(hyp(z - lash, (y + 78) * 0.35) - 0.9), 1.6);
       d = smin(d, eye, 4.5);
       // burun
       d = smin(d, cone(ax, y, z, 0, -80, 104, 0, -94, 138, 6.4, 7.6), 8);
@@ -241,7 +252,7 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
     // el: önkolun devamı, avuç yukarı (öne) bakar
     const w = pts[pts.length - 1], q = pts[pts.length - 2];
     let ux = w[0] - q[0] - 4, uy = w[1] - q[1] - 3, uz = w[2] - q[2];
-    const l = Math.hypot(ux, uy, uz);
+    const l = hyp(ux, uy, uz);
     ux /= l;
     uy /= l;
     uz /= l;
@@ -251,7 +262,7 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
     nx -= s * ux;
     ny -= s * uy;
     nz -= s * uz;
-    const m = Math.hypot(nx, ny, nz);
+    const m = hyp(nx, ny, nz);
     nx /= m;
     ny /= m;
     nz /= m;
@@ -273,8 +284,8 @@ export function bodyShape(cfg: PhantomConfig): BodyShape {
     const ax = Math.abs(x), zc = clamp(z, 896, 1745), g = legAt(zc)!;
     const rr = g.r - 18 + legK(zc) + 2 + smooth(1560, 1745, zc) * 16;
     const cy = Math.min(g.cy, BED_Y + 2 - rr);
-    let d = Math.hypot(ax - g.cx, y - cy) - rr;
-    if (zc !== z) d = Math.hypot(Math.max(0, d), z - zc);
+    let d = hyp(ax - g.cx, y - cy) - rr;
+    if (zc !== z) d = hyp(Math.max(0, d), z - zc);
     // ayak: parmaklar yukarı ve hafif dışa
     d = smin(d, elli(ax, y, z, 86, 88, 1762, 30, 34, 34), 14);
     d = smin(d, cone(ax, y, z, 87, 66, 1772, 112, -78, 1822, 31, 25), 18);

@@ -1,79 +1,119 @@
 /**
- * Motorize hasta masası: zemin kaidesi, teleskopik kaldırma kolonu, sabit taşıyıcı,
- * kayan karbon fiber beşik, minder ve kafa tutucu.
+ * Motorize hasta masası: zemin kaidesi, iç içe geçen kaldırma kolonu, sabit taşıyıcı,
+ * kayan karbon fiber beşik, minder ve değişebilen baş/kol desteği.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CRADLE_FOOT_Z_P, CRADLE_HEAD_Z_P, TABLE_BASE_Z } from './dims';
-import { mattressTexture } from './textures';
+import { carbonTexture, mattressTexture } from './textures';
 import { withLasers } from './lasers';
 
 export interface TableParts {
   group: THREE.Group;
-  lift: THREE.Mesh;
-  support: THREE.Group;
+  /** yükseklikle boyu değişen kolon parçaları */
+  setHeight: (h: number) => void;
   cradle: THREE.Group;
+  /** kollar yukarıda: geniş kol desteği; aşağıda: dar baş tutucu */
+  setHeadRest: (arms: 'up' | 'down') => void;
 }
+
+const rbox = (w: number, h: number, d: number, r = 0.02, seg = 4) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 
 export function buildTable(): TableParts {
   const group = new THREE.Group();
   group.name = 'table';
-  const shell = new THREE.MeshPhysicalMaterial({ color: '#eef1f4', roughness: 0.35, clearcoat: 0.5 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#2d3339', roughness: 0.5, metalness: 0.2 });
+  const shell = new THREE.MeshPhysicalMaterial({ color: '#e3e7e7', roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+  const pearl = new THREE.MeshPhysicalMaterial({ color: '#c3cdd0', roughness: 0.42, clearcoat: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#353e43', roughness: 0.6, metalness: 0.15 });
+  const add = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+    const o = new THREE.Mesh(g, m);
+    o.position.set(x, y, z);
+    p.add(o);
+    return o;
+  };
   // kaide
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 1.25), shell);
-  base.position.set(0, 0.06, TABLE_BASE_Z);
-  group.add(base);
-  // kaldırma kolonu (ölçeklenir)
-  const lift = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1, 0.62), shell);
-  lift.position.set(0, 0.5, TABLE_BASE_Z + 0.1);
-  group.add(lift);
-  const liftBellow = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.64), dark);
-  liftBellow.position.set(0, 0.14, TABLE_BASE_Z + 0.1);
-  group.add(liftBellow);
-  // sabit taşıyıcı (masa üst gövdesi)
+  add(group, rbox(0.56, 0.1, 1.36, 0.045, 6), shell, 0, 0.06, TABLE_BASE_Z + 0.02);
+  add(group, rbox(0.5, 0.04, 1.28, 0.01), dark, 0, 0.02, TABLE_BASE_Z + 0.02);
+  // kaldırma kolonu: üç iç içe kutu, yükseklikle açılır
+  const cols = [
+    add(group, rbox(0.4, 1, 0.82, 0.03), shell, 0, 0, TABLE_BASE_Z),
+    add(group, rbox(0.37, 1, 0.77, 0.03), pearl, 0, 0, TABLE_BASE_Z),
+    add(group, rbox(0.34, 1, 0.72, 0.03), shell, 0, 0, TABLE_BASE_Z),
+  ];
+  // sabit taşıyıcı: beşikten dar, böylece sarkan battaniye serbest kalır
   const support = new THREE.Group();
-  const sup = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.09, 1.95), shell);
-  sup.position.set(0, -0.075, TABLE_BASE_Z - 0.15);
-  support.add(sup);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.02, 1.95), dark);
-  rail.position.set(0, -0.03, TABLE_BASE_Z - 0.15);
-  support.add(rail);
+  add(support, rbox(0.385, 0.075, 2.0, 0.03, 5), shell, 0, -0.098, TABLE_BASE_Z - 0.16);
+  add(support, rbox(0.34, 0.014, 1.98, 0.005), dark, 0, -0.055, TABLE_BASE_Z - 0.16);
+  // yan tutamak ve ayak ucu kumandası
+  for (const s of [-1, 1]) {
+    const c = new THREE.CatmullRomCurve3([[0.19, -0.1, 0.5], [0.232, -0.1, 0.52], [0.236, -0.1, 0.6], [0.236, -0.1, 0.98], [0.232, -0.1, 1.06], [0.19, -0.1, 1.08]].map(([x, y, z]) => new THREE.Vector3(s * x, y, z + TABLE_BASE_Z - 0.55)));
+    add(support, new THREE.TubeGeometry(c, 40, 0.009, 10), new THREE.MeshStandardMaterial({ color: '#aeb6ba', roughness: 0.3, metalness: 0.85 }));
+  }
   group.add(support);
+
   // kayan beşik (yerel z: hasta z/1000)
   const cradle = new THREE.Group();
-  const carbon = withLasers(new THREE.MeshPhysicalMaterial({ color: '#2a2e33', roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2, metalness: 0.1 }));
+  const ct = carbonTexture();
+  ct.repeat.set(26, 26);
+  const carbon = withLasers(new THREE.MeshPhysicalMaterial({ map: ct, roughness: 0.4, clearcoat: 0.9, clearcoatRoughness: 0.14, metalness: 0.05 }));
   const len = (CRADLE_FOOT_Z_P - 120) / 1000;
-  const bodyShape = new THREE.Shape();
-  const w = 0.43;
-  bodyShape.moveTo(-w / 2, 0);
-  bodyShape.quadraticCurveTo(0, -0.03, w / 2, 0);
-  bodyShape.lineTo(w / 2, -0.018);
-  bodyShape.quadraticCurveTo(0, -0.05, -w / 2, -0.018);
-  bodyShape.lineTo(-w / 2, 0);
-  const board = new THREE.Mesh(new THREE.ExtrudeGeometry(bodyShape, { depth: len, bevelEnabled: false }), carbon);
-  board.position.z = 0.12;
+  const w = 0.436;
+  const profile = (hw: number, top: number, sag: number, t: number) => {
+    const s = new THREE.Shape();
+    s.moveTo(-hw, top);
+    s.bezierCurveTo(-hw * 0.7, top - sag, hw * 0.7, top - sag, hw, top);
+    s.quadraticCurveTo(hw + 0.006, top - t * 0.5, hw - 0.004, top - t);
+    s.bezierCurveTo(hw * 0.7, top - sag - t, -hw * 0.7, top - sag - t, -hw + 0.004, top - t);
+    s.quadraticCurveTo(-hw - 0.006, top - t * 0.5, -hw, top);
+    return s;
+  };
+  add(cradle, new THREE.ExtrudeGeometry(profile(w / 2, 0.004, 0.022, 0.02), { depth: len, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 24 }), carbon, 0, 0, 0.12);
+
+  // baş tutucu: çanak biçimli karbon (kollar aşağıdayken)
+  const cup = new THREE.Group();
+  const cs = new THREE.Shape();
+  const hw = 0.128;
+  cs.moveTo(-hw, 0.06);
+  cs.bezierCurveTo(-hw, -0.004, -0.07, -0.024, 0, -0.024);
+  cs.bezierCurveTo(0.07, -0.024, hw, -0.004, hw, 0.06);
+  cs.lineTo(hw - 0.008, 0.06);
+  cs.bezierCurveTo(hw - 0.009, 0.002, 0.066, -0.015, 0, -0.015);
+  cs.bezierCurveTo(-0.066, -0.015, -hw + 0.009, 0.002, -hw + 0.008, 0.06);
+  cs.closePath();
+  add(cup, new THREE.ExtrudeGeometry(cs, { depth: 0.31, bevelEnabled: true, bevelSize: 0.0025, bevelThickness: 0.0025, bevelSegments: 3, curveSegments: 28 }), carbon, 0, 0, -0.105);
+  add(cup, rbox(0.12, 0.012, 0.36, 0.005), carbon, 0, -0.026, 0.12);
+  cradle.add(cup);
+  // kol desteği: geniş tabla (kollar yukarıdayken)
+  const board = new THREE.Group();
+  add(board, rbox(0.43, 0.012, 0.58, 0.005), carbon, 0, 0.01, -0.158);
+  add(board, rbox(0.3, 0.012, 0.3, 0.005), carbon, 0, -0.004, 0.12);
   cradle.add(board);
-  // kafa tutucu uzantısı (dar, eğri)
-  const hhShape = new THREE.Shape();
-  const hw = 0.25;
-  hhShape.moveTo(-hw / 2, 0.06);
-  hhShape.quadraticCurveTo(-hw / 2, -0.02, 0, -0.02);
-  hhShape.quadraticCurveTo(hw / 2, -0.02, hw / 2, 0.06);
-  hhShape.lineTo(hw / 2 - 0.012, 0.06);
-  hhShape.quadraticCurveTo(hw / 2 - 0.012, -0.008, 0, -0.008);
-  hhShape.quadraticCurveTo(-hw / 2 + 0.012, -0.008, -hw / 2 + 0.012, 0.06);
-  hhShape.lineTo(-hw / 2, 0.06);
-  const hh = new THREE.Mesh(new THREE.ExtrudeGeometry(hhShape, { depth: (120 - CRADLE_HEAD_Z_P) / 1000 - 0.1, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004 }), carbon);
-  hh.position.z = CRADLE_HEAD_Z_P / 1000;
-  cradle.add(hh);
+
   // minder
-  const mat = withLasers(new THREE.MeshStandardMaterial({ map: mattressTexture(), roughness: 0.8 }));
-  const mattress = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.04, len - 0.04, 1, 1, 1), mat);
-  mattress.position.set(0, 0.02, 0.12 + len / 2);
-  cradle.add(mattress);
+  const mat = withLasers(new THREE.MeshPhysicalMaterial({ map: mattressTexture(), roughness: 0.62, clearcoat: 0.08 }));
+  const mg = rbox(0.418, 0.04, len - 0.05, 0.014, 4);
+  add(cradle, mg, mat, 0, 0.02, 0.125 + len / 2);
   group.add(cradle);
+  void CRADLE_HEAD_Z_P;
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
   });
-  return { group, lift, support, cradle };
+  return {
+    group,
+    cradle,
+    setHeight: (h) => {
+      support.position.y = h;
+      const top = h - 0.12, bot = 0.09, seg = 0.3;
+      cols.forEach((c, i) => {
+        // en alttaki sabit, üstekiler yukarı çıkar
+        const y1 = Math.min(top, bot + seg + (i * Math.max(0, top - bot - seg)) / 2), y0 = Math.max(bot, y1 - seg - 0.02);
+        c.scale.y = Math.max(0.02, y1 - y0);
+        c.position.y = (y0 + y1) / 2;
+      });
+    },
+    setHeadRest: (arms) => {
+      cup.visible = arms === 'down';
+      board.visible = arms === 'up';
+    },
+  };
 }

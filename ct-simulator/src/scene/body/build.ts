@@ -32,7 +32,8 @@ export const blanketTop = (cfg: PhantomConfig): number => (cfg.arms === 'up' ? 6
 
 const box = (x: number, y: number, z: number, cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, r: number): number => {
   const a = Math.abs(x - cx) - hx + r, b = Math.abs(y - cy) - hy + r, c = Math.abs(z - cz) - hz + r;
-  return Math.hypot(Math.max(0, a), Math.max(0, b), Math.max(0, c)) + Math.min(0, Math.max(a, b, c)) - r;
+  const p = a > 0 ? a : 0, q = b > 0 ? b : 0, s = c > 0 ? c : 0;
+  return Math.sqrt(p * p + q * q + s * s) + Math.min(0, Math.max(a, b, c)) - r;
 };
 
 export function buildBody(cfg: PhantomConfig): BodyParts {
@@ -46,8 +47,16 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
     const t = S.trunk(x, y, z);
     return z < 300 ? smin(S.head(x, y, z), t, 16) : t;
   };
-  const neckCut = 356;
-  const head = surfaceNets((x, y, z) => smax(skin(x, y, z), z - neckCut, 4), [-112, -118, -12, 112, 134, neckCut + 8], 2.3);
+  // yaka açıklığının biraz altından kesilir (gerisi önlüğün içinde)
+  const neckCut = 342;
+  const head = surfaceNets(
+    (x, y, z) => {
+      const d = skin(x, y, z);
+      return z > 236 && d < 20 ? smax(d, elli(x, y, z, 0, -10, 268, 116, 116, 74), 3) : d;
+    },
+    [-118, -118, -12, 118, 134, neckCut + 4],
+    2.5,
+  );
   const hair = surfaceNets(S.hair, [-96, -98, -20, 96, 140, 200], 2.6);
 
   // kol: önlük altında başlar
@@ -87,7 +96,7 @@ export function buildBody(cfg: PhantomConfig): BodyParts {
   // battaniye önlüğün üstünde durur
   let hi = 0;
   for (let z = top; z < 2000; z += 20) for (let x = -160; x <= 160; x += 20) for (let y = -160; y < 60; y += 6) if (col.at(x, y, z) < 0) { hi = Math.min(hi, y); break; }
-  const sheet = drape(col, { w: 1120, z0: top, z1: 2030, s: 12, yTop: hi - 8, steps: 135 });
+  const sheet = drape(col, { w: 1120, z0: top, z1: 2030, s: 12, yTop: hi - 8 });
   liftOver(sheet, body, gownEnd);
   const bl = sheetMesh(sheet, 1);
   const cuff = cuffMesh(sheet, 10);
