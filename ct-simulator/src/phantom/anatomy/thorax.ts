@@ -6,7 +6,7 @@
 import { ell, ellipsoid, props, smoothPath, structure, tube, tubeTree, type TubePt } from '../primitives';
 import { clamp, cone, elli, elli2, fieldShape, line2, pchip, smax, smin, smooth } from '../sdf';
 import type { Paint, PaintProps, PhantomConfig, Structure } from '../types';
-import { humerusTop, torsoAt } from './common';
+import { humerusPath, torsoAt } from './common';
 import { HEART_Z0, HEART_Z1, KG, heartSlice } from './heartShape';
 import { ARTERY_LOBES, BRONCHUS_LOBES, VEIN_LOBES, growTree } from './lungTree';
 import { scapLine } from './muscles';
@@ -342,21 +342,27 @@ export function shoulderGirdle(cfg: PhantomConfig): Structure[] {
     out.push(tube('klavikula', smoothPath(([[23, -42, 318, 10.5], [32, -44, 315, 8.4], [50, -42, 311, 6.6], [78, -24, 305, 6.2], ...lat] as TubePt[]).map((q): TubePt => [s * q[0], q[1], q[2], q[3]]), 4), pCort(), { lumen: [pTrab(66), 1.9] }));
   }
   // humerusun üst ucu: baş, büyük/küçük tüberkül, bisipital oluk ve cisme daralan metafiz
-  const C = [168, 40, up ? 306 : 318], P = humerusTop(cfg), k = up ? -1 : 1, hc = props('trabecularBone', { comp: 'marrow', tex: { kind: 'trab', amp: 0.6, scale: 1.3, seed: 69 } });
+  const C = [168, 40, up ? 306 : 318], [P, Q] = humerusPath(cfg), k = up ? -1 : 1, hc = props('trabecularBone', { comp: 'marrow', tex: { kind: 'trab', amp: 0.6, scale: 1.3, seed: 69 } });
+  // cisme yaklaştıkça süngerimsi kemik seyrelir, yerini yağlı ilik alır
+  const fatty = [0.12, 0.3, 0.5, 0.7, 0.9].map((opacity) => props('marrowFat', { opacity }));
   out.push(
-    structure('humerus başı', up ? P[2] : C[2] - 24.5, up ? C[2] + 24.5 : P[2], (z, o) => {
+    structure('humerus başı', up ? P[2] - 9 : C[2] - 24.5, up ? C[2] + 24.5 : P[2] + 9, (z, o) => {
       const t = clamp((z - C[2]) / (P[2] - C[2]), 0, 1);
       const d = half((x, y) => {
         if (x < 134 || x > 214 || y < -10 || y > 104) return 20;
         let v = Math.hypot(x - C[0], y - C[1], z - C[2]) - 23.5;
-        v = smin(v, cone(x, y, z, C[0] + 2, C[1] + 4, C[2] + k * 5, P[0], P[1], P[2], 19, P[3]), 4);
+        v = smin(v, cone(x, y, z, C[0] + 2, C[1] + 4, C[2] + k * 5, P[0], P[1], P[2], 19, P[3] - 1), 4);
         v = smin(v, elli(x, y, z, C[0] + 9, C[1] + 2, C[2] + k * 6, 13.5, 15, 17), 4);
         v = smin(v, elli(x, y, z, C[0], C[1] - 17, C[2] + k * 9, 7, 7.5, 11), 3);
+        // cismin başlangıcı: kemik borusunun eğik ucu burada tamamlanır
+        v = Math.min(v, cone(x, y, z, P[0], P[1], P[2], Q[0], Q[1], Q[2], P[3], Q[3]));
         return smax(v, -elli2(x, y, C[0] + 10.5, C[1] - 16.5 + 12 * t, 3, 4.6), 1.6);
       });
       for (const [off, p] of [[0, cort], [1.1 + 2.4 * smooth(0.45, 1, t), hc]] as [number, PaintProps][]) {
         const shape = fieldShape(TG, d, off);
-        if (shape) o.push({ shape, p });
+        if (!shape) continue;
+        o.push({ shape, p });
+        if (p === hc && t > 0.5) o.push({ shape, p: fatty[Math.min(4, ((t - 0.5) * 10) | 0)] });
       }
     }),
   );

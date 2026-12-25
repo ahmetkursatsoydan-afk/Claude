@@ -29,7 +29,7 @@ function headSoft(cfg: PhantomConfig): Structure[] {
   const pGalea = props('softTissue', { label: 'kafa derisi bağ dokusu' });
   const pTemp = muscle('şakak kası (temporalis)');
   return [
-    structure('baş derisi', -3, 236, (z, o) => {
+    structure('baş derisi', -3, 222, (z, o) => {
       const s = headSlice(z);
       put(o, fieldShape(HG, s.skin, -grow), pSkin);
       put(o, fieldShape(HG, s.skin, 2.5), pFat);
@@ -55,10 +55,11 @@ function cells(x: number, y: number, z: number, size: number, wall: number, seed
   for (let c = -1; c <= 1; c++)
     for (let b = -1; b <= 1; b++)
       for (let a = -1; a <= 1; a++) {
-        let h = Math.imul(iu + a, 374761393) ^ Math.imul(iv + b, 668265263) ^ Math.imul(iw + c, 2147483647) ^ Math.imul(seed, 1274126177);
-        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        let h = Math.imul(iu + a, 374761393) + Math.imul(iv + b, 668265263) + Math.imul(iw + c, 1103515245) + Math.imul(seed, 1274126177);
+        h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+        h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
         h ^= h >>> 16;
-        const dx = a + 0.15 + 0.7 * ((h & 255) / 255) - (u - iu), dy = b + 0.15 + 0.7 * (((h >>> 8) & 255) / 255) - (v - iv), dz = c + 0.15 + 0.7 * (((h >>> 16) & 255) / 255) - (w - iw);
+        const dx = a + (h & 1023) / 1023 - (u - iu), dy = b + ((h >>> 10) & 1023) / 1023 - (v - iv), dz = c + ((h >>> 20) & 1023) / 1023 - (w - iw);
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d < f1) {
           f2 = f1;

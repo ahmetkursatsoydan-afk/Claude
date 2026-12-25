@@ -37,13 +37,13 @@ const nape = (ax: number, y: number, z: number) => {
   const t = smooth(150, 178, z), rx = 40 + 18 * t, ry = 34 + 24 * t;
   return (hyp(ax / rx, (y - 34) / ry) - 1) * Math.min(rx, ry);
 };
-const faced = (ax: number, y: number, z: number) => (z < 150 ? headFace(ax, y, z) : smin(headFace(ax, y, z), nape(ax, y, z), 14));
+const faced = (ax: number, y: number, z: number) => (z < 150 ? headFace(ax, y, z) : smin(headFace(ax, y, z), nape(ax, y, z), 14 - 11 * smooth(200, 224, z)));
 
 /** Baş önde dar, yanlarda ve arkada geniştir (yumurta biçimi). */
 export const egg = (y: number, z: number) => 1 + 0.105 * (1 - 0.75 * smooth(98, 140, z)) * clamp((y - 14) / 95, -1.1, 1.1);
 
 /** Frontal sinüsün yerleştiği kalınlaşma */
-const frontalBoss = (ax: number, y: number, z: number) => bump(ax, 0, 19) * bump(z, 95, 13) * smooth(-38, -60, y);
+const frontalBoss = (ax: number, y: number, z: number) => (1 - smooth(20, 40, ax)) * bump(z, 95, 19) * smooth(-38, -60, y);
 const occBoss = (ax: number, y: number, z: number) => bump(ax, 0, 15) * bump(z, 117, 13) * smooth(84, 102, y);
 const templeMask = (ax: number, y: number, z: number) => smooth(36, 52, ax) * bump(y, -6, 36) * smooth(58, 88, z);
 
@@ -152,8 +152,21 @@ export const maxSinus = (ax: number, y: number, z: number) => {
 export const nasal = (ax: number, y: number, z: number) => smax(ax - 5 - 8.5 * smooth(110, 142, z), smax(Math.abs(y + 54) - 35, Math.abs(z - 135) - 24, 4), 4);
 export const ethmoid = (ax: number, y: number, z: number) => smax(ax - 11.4, smax(Math.abs(y + 50) - 24, Math.max(101.4 + 5 * bump(ax, 0, 11) - z, z - 124.5), 3), 2);
 export const mastoidCells = (ax: number, y: number, z: number) => smin(elli(ax, y, z, 58, 47, 149, 8.5, 13, 18), elli(ax, y, z, 55, 36, 129, 5, 7, 5), 4);
-export const frontalSinus = (x: number, y: number, z: number) =>
-  smin(elli(x, y, z, -9.5, -72.5, 92, 10.5, 4.1, 10), elli(x, y, z, 11, -72, 93.5, 12, 4, 8.5), 1.5) + 1.5 * (valueNoise3(x / 6 + 40, y / 14 + 40, z / 8 + 40, 81) - 0.45);
+/** Frontal sinüsün lobları [x, y, z, rx, ry, rz]; üst kenarı girintili, sağı ile solu eşit değildir */
+const FRONTAL = [
+  [-5.6, -73, 95, 4.6, 4, 9.5],
+  [-13.4, -72, 91.5, 5.4, 3.9, 12],
+  [-21.8, -69.5, 95.5, 4.8, 3.3, 7.6],
+  [5.8, -73, 94, 4.9, 4.1, 11.5],
+  [14.6, -71.8, 93.5, 5.8, 3.9, 9.6],
+  [23.6, -68.8, 94.5, 4.8, 3.3, 9],
+  [30, -66, 97.5, 3.4, 2.6, 4.8],
+];
+export const frontalSinus = (x: number, y: number, z: number) => {
+  let d = 20;
+  for (const q of FRONTAL) d = x * q[0] < -30 ? d : smin(d, elli(x, y, z, q[0], q[1], q[2], q[3], q[4], q[5]), 0.7);
+  return d + 1.1 * (valueNoise3(x / 5 + 40, y / 9 + 40, z / 5 + 40, 81) - 0.5);
+};
 export const sphenoidSinus = (x: number, y: number, z: number) => Math.min(elli(x, y, z, -8.5, -9, 124, 8.4, 11.5, 9), elli(x, y, z, 8.8, -7, 125, 8.2, 12.5, 9.6));
 
 /* ------------------------------------------------------------------------ */

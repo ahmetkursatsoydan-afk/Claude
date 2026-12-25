@@ -287,4 +287,9 @@ export function humerusTop(cfg: Pick<PhantomConfig, 'arms'>): TubePt {
   const [a, b] = armPath(cfg), t = cfg.arms === 'down' ? 0.6 : 0.55;
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 11.5];
 }
+/** Humerus: üst uçtan dirseğe */
+export function humerusPath(cfg: Pick<PhantomConfig, 'arms'>): TubePt[] {
+  const p = armPath(cfg), at = (a: TubePt, b: TubePt, t: number, r: number): TubePt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, r];
+  return [humerusTop(cfg), at(p[1], p[2], 0.5, 10), at(p[2], p[3], 0.6, 11), at(p[2], p[3], 0.95, 16)];
+}
 export { interpTable };

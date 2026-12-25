@@ -5,7 +5,7 @@
  */
 import { bump, clamp, cone, elli, elli2, fieldShape, hyp, line2, pathNear, pchip, smax, smin, smooth } from '../sdf';
 import type { FieldShape } from '../types';
-import { spineY, torsoAt, type Vertebra } from './common';
+import { THIGH_Z1, armPath, spineY, torsoAt, type Vertebra } from './common';
 import { MUSCLE_TABS } from './muscleTables';
 import { pelvisSlice } from './pelvisShape';
 import { MID, RIBS, TG, at, cageCy, cagePoint, torsoSlice, type Arms, type TorsoSlice } from './torso';
@@ -77,7 +77,10 @@ const PEC_L = pchip([[300, 122], [318, 134], [335, 144], [350, 138], [366, 127],
 const PMIN = pchip([[304, 48, 100, 5], [314, 38, 101, 6.5], [330, 25, 104, 8.5], [345, 17, 107, 10], [368, 10.5, 121, 13], [400, 9.4, 131, 12]]);
 const SERR = pchip([[292, 24, 70], [306, 28, 92], [322, 34, 104], [380, 40, 119], [430, 54, 123], [480, 74, 121], [506, 88, 112]]);
 const LAT_UP = pchip([[348, 64, 82, 7], [380, 52, 92, 13], [410, 43, 97, 12], [440, 35, 98, 11], [480, 25, 95, 9.5], [520, 19, 87, 8.5], [565, 16, 77, 7], [610, 15, 63, 5], [655, 17, 46, 3]]);
-const TRAP = pchip([[200, 20, 3.6], [235, 34, 4.6], [255, 50, 6.4], [272, 76, 9], [286, 104, 11.5], [300, 116, 10], [320, 100, 9], [350, 82, 8], [380, 68, 7.5], [420, 52, 6.5], [460, 36, 5.5], [500, 20, 4.5], [530, 8, 2.5]]);
+const TRAP_LOW = [[350, 82, 8], [380, 68, 7.5], [420, 52, 6.5], [460, 36, 5.5], [500, 20, 4.5], [530, 8, 2.5]];
+const TRAP = pchip([[200, 20, 3.6], [235, 34, 4.6], [255, 50, 6.4], [266, 80, 9], [276, 108, 12], [286, 118, 12], [300, 116, 10], [320, 100, 9], ...TRAP_LOW]);
+/** Kollar yandayken üst lifler boyundan akromiyona iner */
+const TRAP_DOWN = pchip([[200, 20, 3.6], [235, 34, 4.6], [248, 54, 6.6], [260, 84, 10], [272, 114, 13], [286, 138, 13], [300, 124, 10], [320, 102, 9], ...TRAP_LOW]);
 const TERES: Record<Arms, number[][]> = {
   up: [[118, 86, 452, 7], [131, 77, 412, 11.5], [143, 62, 372, 12], [150, 42, 338, 9]],
   down: [[80, 100, 446, 7], [102, 91, 412, 12], [124, 74, 376, 12.5], [146, 46, 344, 9]],
@@ -88,6 +91,12 @@ const backY = (z: number) => {
   const m = torsoAt(z, 1)!.muscle;
   return m.cy + m.ry;
 };
+
+/** Kol kökünün ekseni ve kol borusuna yaklaşma oranı (1: boruya geçilen düzey) */
+function armAxis(arms: Arms, z: number): [number, number, number] {
+  const [a, b, c] = armPath({ arms }), up = arms === 'up', q = up && z < b[2] ? [b, c] : [a, b], t = (z - q[0][2]) / (q[1][2] - q[0][2]);
+  return [q[0][0] + (q[1][0] - q[0][0]) * t, q[0][1] + (q[1][1] - q[0][1]) * t, up ? smooth(284, 256, z) : smooth(338, 366, z)];
+}
 
 const chest = (arms: Arms): Seed[] => [
   {
@@ -151,7 +160,7 @@ const chest = (arms: Arms): Seed[] => [
   {
     name: 'trapezius', z0: 200, z1: 530,
     at: (z) => {
-      const X = TRAP(z, 1), T = TRAP(z, 2), cy = torsoAt(Math.max(206, z), 1)!.muscle.cy, front = cy + 14 - 24 * smooth(248, 296, z);
+      const tr = arms === 'up' ? TRAP : TRAP_DOWN, X = tr(z, 1), T = tr(z, 2), cy = torsoAt(Math.max(206, z), 1)!.muscle.cy, front = cy + 14 - 24 * smooth(248, 296, z);
       return (p) => {
         if (p.y < front) return 20;
         const t = p.x / X;
@@ -202,20 +211,26 @@ const chest = (arms: Arms): Seed[] => [
     },
   },
   {
-    name: 'deltoid (omuz kası)', z0: 262, z1: arms === 'up' ? 356 : 380,
+    name: 'deltoid (omuz kası)', z0: arms === 'up' ? 244 : 262, z1: arms === 'up' ? 356 : 380,
     at: (z) => {
+      const [bx, by] = armAxis(arms, z);
       if (arms === 'down') {
         // humerus başından cisme: kol eksenini önden, yandan ve arkadan saran kabuk
-        const t = clamp((z - 318) / 34.8, 0, 1), u = Math.max(0, z - 352.8) / 27.2;
-        const ax = 168 + 13.6 * t + 14.4 * u, ay = 40 + 27.6 * t + 10.4 * u, ri = 25.5 - 6 * t, top = Math.sqrt(Math.max(0, 1 - (Math.max(0, 300 - z) / 34) ** 2));
+        const t = clamp((z - 318) / 34.8, 0, 1), ax = z < 352.8 ? 168 + 13.6 * t : bx, ay = z < 352.8 ? 40 + 27.6 * t : by, ri = 25.5 - 13 * t, top = Math.sqrt(Math.max(0, 1 - (Math.max(0, 300 - z) / 34) ** 2));
         return (p) => {
           const q = hyp(p.x - ax, p.y - ay);
           return Math.max(q - 46 * top, z > 292 ? ri - q : -9, ax - 20 + 12 * smooth(318, 352, z) - p.x);
         };
       }
       // köprücük kemiğinin dış ucundan akromiyona: omuz başını önden, yandan ve arkadan sarar
-      const zc = arms === 'up' ? 304 : 322;
-      return (p) => Math.max(elli(p.x, p.y, z, 168, 41, zc, 54, 52, 58), -elli(p.x, p.y, z, 166, 39.5, zc + 3, 30, 29, 32), 118 + 16 * smooth(14, 40, p.y) - p.x);
+      const low = 2 * Math.max(0, z - 268);
+      return (p) => {
+        const d = Math.max(elli(p.x, p.y, z, 168, 41, 304, 54, 52, 58), -elli(p.x, p.y, z, 166, 39.5, 307, 30, 29, 32), 118 + 16 * smooth(14, 40, p.y) - p.x);
+        if (low > 20) return d;
+        // kol kökünde kol eksenini dıştan sarar
+        const q = hyp(p.x - bx, p.y - by);
+        return Math.min(d, Math.max(q - 46, 13 - q, bx + 2 - p.x) + low);
+      };
     },
   },
   {
@@ -228,22 +243,22 @@ const chest = (arms: Arms): Seed[] => [
     at: (z) => (p) => Math.min(cone(p.x, p.y, z, 26, -17, 258, 46, 0, 281, 2.2, 2.4), cone(p.x, p.y, z, 46, 0, 281, 76, 34, 291, 2.4, 2.8), cone(p.x, p.y, z, 76, 34, 291, 106, 62, 296, 2.8, 3.4)),
   },
   {
-    name: 'biseps ve korakobrakiyalis', z0: 306, z1: arms === 'down' ? 380 : 306,
+    name: 'biseps ve korakobrakiyalis', z0: arms === 'down' ? 306 : 244, z1: arms === 'down' ? 380 : 288,
     at: (z) => {
-      const t = smooth(306, 352, z);
-      return (p) => elli2(p.x, p.y, 138 + 27 * t + 0.62 * Math.max(0, z - 352), 10 + 34 * t + 0.5 * Math.max(0, z - 352), 5 + 9 * t, 5 + 6.5 * t);
+      const t = smooth(306, 352, z), [bx, by, w] = armAxis(arms, z), up = arms === 'up';
+      return (p) => Math.min(up ? 20 : elli2(p.x, p.y, 138 + 27 * t + 0.62 * Math.max(0, z - 352), 10 + 34 * t + 0.5 * Math.max(0, z - 352), 5 + 9 * t, 5 + 6.5 * t), Math.max(hyp(p.x - bx, p.y - by) - 35, p.y - by + 1) + 16 * (1 - w));
     },
   },
   {
-    name: 'triseps', z0: 326, z1: arms === 'down' ? 380 : 326,
+    name: 'triseps', z0: arms === 'down' ? 326 : 244, z1: arms === 'down' ? 380 : 288,
     at: (z) => {
-      const t = smooth(326, 356, z);
-      return (p) => elli2(p.x, p.y, 150 + 18 * t + 0.62 * Math.max(0, z - 352), 62 + 26 * t + 0.4 * Math.max(0, z - 352), 5 + 10 * t, 5 + 7 * t);
+      const t = smooth(326, 356, z), [bx, by, w] = armAxis(arms, z), up = arms === 'up';
+      return (p) => Math.min(up ? 20 : elli2(p.x, p.y, 150 + 18 * t + 0.62 * Math.max(0, z - 352), 62 + 26 * t + 0.4 * Math.max(0, z - 352), 5 + 10 * t, 5 + 7 * t), Math.max(hyp(p.x - bx, p.y - by) - 35, by + 1 - p.y) + 16 * (1 - w));
     },
   },
   {
     name: 'kol kasları', z0: 262, z1: arms === 'up' ? 352 : 262,
-    at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x),
+    at: (z) => (p) => Math.max(elli(p.x, p.y, z, 158, 52, 296, 38, 32, 60) + 5, 118 - p.x) + 14 * smooth(280, 264, z),
   },
   {
     name: 'sırt kasları (erektör spina)', z0: 262, z1: 590.01,
@@ -340,15 +355,18 @@ const wall: Seed[] = [
 
 /** Tablodaki kas: eğik elips, uçlarda kapanır */
 const fromTab = ([name, keys, outside]: (typeof MUSCLE_TABS)[number]): Seed => {
-  const f = pchip(keys);
+  const f = pchip(keys), z0 = keys[0][0], z1 = keys[keys.length - 1][0], len = Math.min(10, 0.28 * (z1 - z0));
+  // tablonun ucunda gerçekten biten kas incelerek söner; baştan, sırttan ve uyluğa süren kas tam kalınlıktadır
+  const fade0 = z0 > 206 && z0 !== 590, fade1 = z1 < THIGH_Z1;
   return {
-    name, z0: keys[0][0], z1: keys[keys.length - 1][0], inner: true, outside,
+    name, z0, z1, inner: true, outside,
     at: (z) => {
+      const pen = 12 * ((fade0 ? 1 - smooth(z0, z0 + len, z) : 0) + (fade1 ? smooth(z1 - len, z1, z) : 0));
       const cx = f(z, 1), cy = f(z, 2), rx = f(z, 3), ry = f(z, 4), a = (f(z, 5) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), R = Math.max(rx, ry) + 7;
       return (p) => {
         const dx = p.x - cx, dy = p.y - cy;
         if (dx > R || dx < -R || dy > R || dy < -R) return 20;
-        return elli2(dx * c + dy * s, dy * c - dx * s, 0, 0, rx, ry);
+        return elli2(dx * c + dy * s, dy * c - dx * s, 0, 0, rx, ry) + pen;
       };
     },
   };

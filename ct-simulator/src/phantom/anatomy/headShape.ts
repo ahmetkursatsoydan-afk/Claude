@@ -7,16 +7,18 @@ import { clamp, cone, elli, hyp, smax, smin } from '../sdf';
 
 type Sdf = (x: number, y: number, z: number) => number;
 
+/** Kafa kubbesi: tepe düzeyi, en geniş düzey ve ikisi arasındaki süperelipsoidin üssü */
+const TOP = -3, WIDE = 90, DOME = 2.25;
+const domeY = (z: number) => 17 + (WIDE - z) * 0.055;
+const domeKey = (z: number): SweepKey => {
+  const r = Math.pow(1 - Math.pow((WIDE - z) / (WIDE - TOP), DOME), 1 / DOME);
+  return [z, 0, domeY(z), 80 * r, 102 * r];
+};
 /** Kafa dış hattı (saçlı deri) – orta habitus. [z, cx, cy, rx, ry] */
 export const HEAD_KEYS: SweepKey[] = [
-  [-3, 0, 22, 6, 7],
-  [1, 0, 22, 32, 40],
-  [7, 0, 21, 48, 62],
-  [17, 0, 21, 61, 79],
-  [32, 0, 20, 70, 90],
-  [50, 0, 19, 76, 98],
-  [70, 0, 18, 79, 101],
-  [90, 0, 17, 80, 102],
+  [TOP, 0, domeY(TOP), 3, 3.8],
+  ...[-1, 2, 7, 14, 24, 37, 52, 70].map(domeKey),
+  [WIDE, 0, 17, 80, 102],
   [108, 0, 15, 79, 102],
   [122, 0, 12, 77, 101],
   [138, 0, 10, 74, 98],
@@ -40,6 +42,11 @@ export class Loft {
       const s = at(z0 + i)!;
       this.t.set([s.cy, s.rx, s.ry, s.n], i * 4);
     }
+  }
+  /** z düzeyindeki kesit */
+  section(z: number): { cy: number; rx: number; ry: number; n: number } {
+    const o = clamp(Math.round(z - this.z0), 0, this.n - 1) * 4;
+    return { cy: this.t[o], rx: this.t[o + 1], ry: this.t[o + 2], n: this.t[o + 3] };
   }
   /** Tek değerlendirmede değer ve çözümsel türev */
   d(x: number, y: number, z: number): number {
@@ -67,12 +74,19 @@ export class Loft {
 }
 
 /**
- * Tepede kesitler çok hızlı küçüldüğü için birinci derece uzaklık yanlarda sıfıra yakın çıkar;
- * kafatasını saran elipsoit gerçek uzaklığa alt sınır verir.
+ * Kafa yüzeyi. Tepede kesitler çok hızlı küçüldüğü için kesit formülünün uzaklığı yanıltıcıdır;
+ * kubbede uzaklık süperelipsoidin kendisinden gelir, kemik ve deri tepede de eşit kalınlıkta olur.
  */
-export const vault = (head: Loft): Sdf => (x, y, z) => {
-  const d = head.d(x, y, z);
-  return z < 46 ? Math.max(d, elli(x, y, z, 0, 19, 88, 89, 111, 98)) : d;
+export const vault = (head: Loft): Sdf => {
+  const { rx, ry, n } = head.section(WIDE), H = WIDE - TOP, m = n > 2.01 ? n : 2;
+  return (x, y, z) => {
+    if (z >= WIDE) return head.d(x, y, z);
+    const A = Math.abs(x) / rx + 1e-9, B = Math.abs(y - domeY(z)) / ry + 1e-9, Z = (WIDE - z) / H;
+    const r = m === 2 ? Math.sqrt(A * A + B * B) : Math.pow(Math.pow(A, m) + Math.pow(B, m), 1 / m);
+    const g = Math.pow(Math.pow(r, DOME) + Math.pow(Z, DOME), 1 / DOME);
+    const gr = Math.pow(r / g, DOME - 1), gx = (gr * Math.pow(A / r, m - 1)) / rx, gy = (gr * Math.pow(B / r, m - 1)) / ry, gz = Math.pow(Z / g, DOME - 1) / H;
+    return (g - 1) / Math.sqrt(gx * gx + gy * gy + gz * gz);
+  };
 };
 
 /** Baş ve yüz */
