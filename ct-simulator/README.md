@@ -4,8 +4,12 @@
 > Tüm anatomik görüntüler **analitik/prosedürel olarak üretilmiş sentetik bir fantomdan** hesaplanır;
 > gerçek hasta verisi kullanılmaz ve görüntüler tanı amaçlı değildir.
 
-Web tabanlı, etkileşimli bir çok kesitli BT simülatörü: hastayı masaya yatırın, lazerlerle hizalayın,
-topogram alın, tarama aralığını topogram üzerinde planlayın, parametreleri değiştirin ve helikal taramayı başlatın.
+Web tabanlı, etkileşimli bir çok kesitli BT simülatörü. İki yüzü vardır, ikisi de aynı fizik motorunu kullanır:
+
+- **Kolay mod** (açılış): hiç bilgisi olmayan biri altı adımda hastayı yatırır, çekimi yapar, görüntüde organları
+  bulur ve yaparken öğrenir.
+- **Uzman modu**: gerçek bir konsoldaki gibi protokol, topogram, plan, tarama, rekonstrüksiyon ve ölçüm araçları.
+
 Görüntüler, gerçek bir BT'nin veri toplama ve rekonstrüksiyon zincirinin yaklaşık fiziksel modelleriyle
 **kesit kesit hesaplanır** — her kullanıcı girdisi (kVp, mAs, pitch, kalınlık, kernel, algoritma, FOV, matris,
 kontrast zamanlaması, kol pozisyonu, metal implant, masa yüksekliği…) sonucu gerçekten değiştirir.
@@ -23,7 +27,27 @@ npm run build:single # dist-single/index.html (tek dosya, worker'lar gömülü)
 
 Gereksinimler: Node 18+, WebGL2 destekli modern tarayıcı (Chrome/Edge/Firefox/Safari 17+).
 
-## İş akışı (uygulama içinde)
+## Kolay mod
+
+Sade dilli, adım adım ilerleyen açılış ekranı. Teknik ad ilk geçtiği yerde parantez içinde verilir, her terim
+sözlükte açıklanır.
+
+1. **Bölge seç** – röntgenin üstüne dokunarak ya da listeden: beyin, akciğer, karın, damarlar (aort), protezli kalça.
+2. **Hastayı yatır** – masa yükselir; hasta, lazerlerle halkanın tam ortasına kaydırılır.
+3. **Ön görüntü** – düz röntgen çekilir, çekilecek aralık üzerindeki çizgilerle seçilir. Eksik kalan yer söylenir.
+4. **Ayar** – yalnızca üç karar: ne kadar ışın, ne kadar kalın kesit, yumuşak mı keskin mi. Hastanın alacağı ışın
+   doğal radyasyonla karşılaştırılarak gösterilir.
+5. **Çekim** – cihazın içi açılır; tüpün dönüşü ve toplanan gölgeler yavaşlatılmış olarak izlenir.
+6. **İnceleme** – üç sekme:
+   - *Bul*: "Soluk borusuna dokun" gibi görevler. Görüntüde dokunulan **her yerin adı** ve ne olduğu yazar.
+   - *Değiştir*: "Hasta nefesini tutmasaydı", "Işını 5 kat azaltsaydık" gibi 15 deneme. Aynı hasta tek farkla
+     yeniden çekilir, iki görüntü ortadaki sürgüyle karşılaştırılır.
+   - *Nasıl oluştu?*: gölgelerden kesitin açı açı nasıl hesaplandığı.
+
+"Hazırlığı sen yap" düğmesi ilk beş adımı kullanıcı yerine yapar. "Aynı çekimi uzman ekranında aç" bağlantısı aynı
+hastayı ve aynı ham veriyi uzman moduna taşır.
+
+## Uzman modu iş akışı
 
 1. **Hasta** – protokol seçimi (beyin, toraks, düşük doz akciğer, abdomen-pelvis, TAP, BT anjiyo, kalça/metal),
    vücut yapısı (zayıf/orta/obez), kol pozisyonu, metal implant, solunum (nefes tutuyor / yüzeysel / derin).
@@ -65,7 +89,7 @@ Gereksinimler: Node 18+, WebGL2 destekli modern tarayıcı (Chrome/Edge/Firefox/
 |---|---|
 | X-ışını üretimi | Tungsten anot: Kramers bremsstrahlung + W K-çizgileri, 5.5 mm Al + 0.1 mm Cu, papyon (bowtie) filtresi (gövde/baş). 120 kVp: ortalama ≈ 62 keV, HVL ≈ 7 mm Al. |
 | Zayıflatma | NIST XCOM μ/ρ tabloları (su, yağ, kas, kortikal kemik, iyot (K-kenarı), Ti, Fe, Al, Cu). Dokular 4 baz kanalına (su, kemik, iyot, metal) ayrıştırılır. |
-| Fantom | Baştan ayağa sentetik anatomi (beyin gri/beyaz cevher, sulkuslar, ventriküller, kafa tabanı, sinüsler, dişler; boyun; akciğerler ve prosedürel damar/bronş ağaçları; kalp ve büyük damarlar; karaciğer, dalak, pankreas, böbrekler, barsaklar; omurga, kaburgalar, pelvis, femurlar; masa beşiği ve minder). Ressam algoritmasıyla kenar kaplamalı (düzlem içi kısmi hacim) rasterleştirme. |
+| Fantom | Tepeden uyluğa sentetik anatomi; aşağıdaki "Sentetik anatomi" bölümüne bakın. Ressam algoritmasıyla kenar kaplamalı (düzlem içi kısmi hacim) rasterleştirme. |
 | Kısmi hacim (z) | Kesit hassasiyet profili = kutu(kalınlık) ⊛ üçgen(helikal enterpolasyon, pitch'e bağlı); profil boyunca alt örnekleme. |
 | İzdüşüm | Fan→paralel yeniden gruplanmış geometri, Joseph projektörü (CPU) veya WebGL2 ışın yürütme (GPU); odak noktası (küçük/büyük, mA'ya bağlı) ve dedektör açıklığı bulanıklığı. |
 | Polikromatik sinyal | Enerji-entegre eden dedektör: Tₑ = Σ E·N(E)·e^(−Σμ_c(E)L_c) / Σ E·N(E). Su/kemik ışınlarında 2B tablo, iyot/metalde doğrudan enerji toplamı. |
@@ -80,30 +104,53 @@ Gereksinimler: Node 18+, WebGL2 destekli modern tarayıcı (Chrome/Edge/Firefox/
 | Kontrast | Gama-varyat + denge kompartmanları (aort, sağ kalp/PA, portal ven, IVC, karaciğer, dalak, pankreas, böbrek korteks/medulla, ekskresyon, mesane tabakalaşması). Her kesit, masanın o z'ye ulaştığı zamanda örneklenir. |
 | Doz | CTDIw/100 mAs (16/32 cm fantom, ~kVp^2.6) → CTDIvol = CTDIw·mAs_eff/100; DLP (aşırı tarama dahil); etkin doz Σ k(z)·CTDIvol·Δz; SSDE = f(Dw)·CTDIvol. |
 
+### Sentetik anatomi
+
+Hiçbir hasta görüntüsü ya da hazır atlas kullanılmaz; bütün yapılar kodla tanımlıdır. Organlar, kemikler ve deri
+**işaretli uzaklık alanlarıdır** (mm cinsinden yüzeye uzaklık), bu sayede her z düzleminde pürüzsüz kesilir ve
+birbirine yumuşak geçişle bağlanır.
+
+- **Baş ve boyun:** kafatası ve kafa tabanı, sinüsler, orta/iç kulak, orbita ve göz kasları, gri/beyaz cevher ve
+  sulkuslar, ventriküller, derin çekirdekler; alt çene, dişler, dil, bademcikler, tükürük bezleri, gırtlak kıkırdakları,
+  tiroit, boyun kasları ve damarları.
+- **Gövde:** kaburgalar, omurga, kürek ve köprücük kemikleri; aralarında gerçek yağ düzlemleri olan kas grupları;
+  kalp boşlukları, koronerler, büyük damarlar, bronş ve damar ağaçları, akciğer lob sınırları; karın organları,
+  serbest boşluğa sıkıştırılarak yerleştirilmiş barsak, dışkı ve gaz.
+- **Omuz, kol, kalça, uyluk:** omuz ve koltuk altı kol pozisyonuna göre değişir (kollar yukarıda ya da yanda);
+  kol ve uyluk kas bölmeleri, el kemikleri, kalça eklemi, isteğe bağlı kalça protezi.
+- **Etiketler:** rasterleştiriciyle aynı şekil kuralları her pikselde en üstteki yapının adını verir; "dokunduğun
+  yerin adı" ve görevler bu haritadan çalışır.
+
 Gözlemlenebilen etkiler: gürültü–mAs/kalınlık/kVp/kernel/IR ilişkisi, uzaysal çözünürlük–kernel/odak noktası,
 kısmi hacim, ışın sertleşmesi (kafa tabanı, pelvis), foton açlığı (kollar yanda, metal), metal artefaktı ve MAR,
 yanlış dikey merkezleme, kVp'ye bağlı iyot/kemik kontrastı, kontrast fazı zamanlaması, sonlu görünüm örneklemesi,
 saçılma (kolimasyona bağlı), solunum hareketi, SFOV kesilmesi.
 
 **Sınırlamalar / yaklaşımlar:** Koni ışını ve gerçek helikal ağırlıklandırma yerine kesit başına paralel ışın
-FBP kullanılır; saçılma ve solunum hareketi yaklaşık modellerdir, kalp atımı, pencere (windmill) ve tüp ısınması
-modellenmez; doz değerleri tipik
-literatür katsayılarına dayalı yaklaşık değerlerdir; anatomi stilize ve basitleştirilmiştir.
+FBP kullanılır; saçılma ve solunum hareketi yaklaşık modellerdir, kalp atımı, pervane (windmill) artefaktı
+ve tüp ısınması modellenmez; doz değerleri tipik literatür katsayılarına dayalı yaklaşık değerlerdir. Anatomi tek bir
+sağlıklı erişkin erkeği temsil eder ve basitleştirilmiştir; tanı veya ölçüm eğitimi için referans alınmamalıdır.
 
 ## Mimari
 
 ```
 src/
   physics/   spectrum.ts, materials.ts (NIST μ/ρ, dokular), kernels.ts (MTF/NPS), contrast.ts, dose.ts
-  phantom/   types.ts, primitives.ts (ellipsoid/sweep/tüp/blob kesitleri), raster.ts (kısmi hacimli rasterleştirme)
-             anatomy/ head, neck, thorax (+lungTree), abdomen, pelvis, spine, body (gövde/kollar/bacaklar), table, implants
+  phantom/   types.ts, primitives.ts (ellipsoid/sweep/tüp kesitleri), sdf.ts (uzaklık alanı araçları), loft.ts (kontur
+             ve yol yüzeyleri), raster.ts (kısmi hacimli rasterleştirme), label.ts (dokunulan yapının adı)
+             anatomy/ headShape + skull + brain + jaw + head, neck, torso (deri/fasya/omuz), muscles + muscleTables,
+             thorax + heartShape + lungTree, abdomen, bowel + bowelPath, pelvis + pelvisShape, spine, limbs, implants, table
   sim/       poly.ts (polikromatik + BHC), projector.ts (Joseph + geri izdüşüm), gpu.ts (WebGL2), fbp.ts, fft.ts,
              ir.ts, mar.ts, slice.ts (tek kesit uçtan uca), topogram.ts, scan.ts (plan/ATCM/doz), worker.ts, pool.ts
-  scene/     Three.js: SceneController, room, gantry (rotor, tüp, dedektör, X-ışını yelpazesi), table, patient, lasers
+  scene/     Three.js: SceneController, room, gantry (rotor, tüp, dedektör, X-ışını yelpazesi), table, lasers,
+             patient + body/ (fantomla aynı uzaklık alanından deri, saç, önlük ve battaniye)
   app/       machine.ts (masa/rotor/ışın durum makinesi), controller.ts (iş akışı), data.ts (seri/topogram depoları),
              experiments.ts (rehberli A/B deneyleri ve otomatik çalıştırıcı)
-  viewer/    SliceRenderer.ts (WebGL2 R16I pencereleme, Canvas2D yedek), mpr.ts, compare.ts (1×2 senkron karşılaştırma)
-  ui/        React konsol sekmeleri, topogram planlayıcı, görüntüleyici, fizik paneli
+  easy/      Kolay mod: content.ts (bölgeler, görevler, denemeler, sözlük, sade adlar), flow.ts (adımlar), identify.ts
+             (dokunulan yer), store.ts, ui/ (sahne, ön görüntü planlayıcı, görüntüleyici, ders), scout.jpg (açılış röntgeni)
+  viewer/    SliceRenderer.ts (WebGL2 R16I pencereleme, Canvas2D yedek), upscale.ts (2× bikübik büyütme), mpr.ts,
+             compare.ts (1×2 senkron karşılaştırma)
+  ui/        Uzman modu: React konsol sekmeleri, topogram planlayıcı, görüntüleyici, fizik paneli
 tests/       Vitest fizik ve rekonstrüksiyon testleri
 scripts/     Kalibrasyon ve görsel doğrulama betikleri (vite-node ile)
 ```
@@ -113,6 +160,8 @@ scripts/     Kalibrasyon ve görsel doğrulama betikleri (vite-node ile)
   kullanılamazsa hesaplar ana iş parçacığında sırayla yapılır.
 - Fantom ve 3B hasta modeli **aynı** anatomik dış hat fonksiyonlarından üretilir; masada yatan hasta ile
   simüle edilen görüntüler geometrik olarak tutarlıdır.
+- Kolay mod ayrı bir simülasyon değildir: uzman konsoluyla aynı denetleyiciyi, planı ve ham veriyi kullanır,
+  yalnızca sırayı ve dili değiştirir.
 - Genişletme: yeni doku `physics/materials.ts`'e, yeni organ `phantom/anatomy/*`'ye, yeni kernel
   `physics/kernels.ts`'e, yeni protokol `sim/scan.ts`'deki `PROTOCOLS` dizisine eklenir.
 
@@ -126,4 +175,7 @@ HEAD=1 WW=80 WL=40 npx vite-node scripts/simSlices.ts 60,85   # tam simülasyonl
 BREATH=25 ROT=1 npx vite-node scripts/simSlices.ts 520         # solunum hareketi
 COLL=128 SCORR=0 npx vite-node scripts/simSlices.ts 880        # saçılma (düzeltme kapalı)
 npx vite-node scripts/scatter.ts                               # saçılma kalibrasyonu (SPR, kupa)
+npx vite-node scripts/labels.ts karin       # görev hedefleri ve sade adlar (beyin|akciger|karin|damar|kalca)
+npx vite-node scripts/scout.ts              # açılış röntgeni (out/scout_0.png)
+npx vite-node scripts/bowel.ts              # barsak yerleşimini yeniden üretir (anatomy/bowelPath.ts)
 ```
