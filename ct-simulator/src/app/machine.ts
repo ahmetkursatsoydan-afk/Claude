@@ -108,9 +108,14 @@ export function startMachineLoop(): void {
   let last = performance.now();
   const step = () => {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - last) / 1000);
+    // yavaş cihazda da gerçek zamanla akar: uzun aralık küçük adımlara bölünür
+    let left = Math.min(0.8, (now - last) / 1000);
     last = now;
-    tickMachine(dt, now);
+    do {
+      const h = Math.min(0.05, left);
+      tickMachine(h, now);
+      left -= h;
+    } while (left > 1e-4);
     setTimeout(step, 16);
   };
   step();

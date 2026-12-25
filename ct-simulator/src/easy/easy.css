@@ -57,7 +57,8 @@
 .ez-note { font-size: 14.5px; line-height: 1.45; padding-top: 12px; border-top: 1px solid var(--line); }
 .ez-status { font-weight: 650; font-size: 18px; color: var(--ink) !important; }
 .ez-status.ok { color: var(--teal) !important; }
-.ez-status.warn { color: var(--warn-ink) !important; }
+.ez-status.bad { color: var(--warn-ink) !important; }
+.ez-act { position: sticky; bottom: 0; z-index: 3; margin: -6px -24px; padding: 6px 24px 12px; background: linear-gradient(transparent, var(--ground) 14px); }
 
 /* bölge seçimi */
 .ez-pick { display: grid; grid-template-columns: minmax(116px, 38%) minmax(0, 1fr); gap: 14px; align-items: stretch; }
@@ -259,6 +260,7 @@
   .ez-head { padding: 0 6px 0 16px; }
   .ez-panel { padding: 14px 18px 32px; gap: 14px; }
   .ez-panel h1 { font-size: 24px; }
+  .ez-act { margin-inline: -18px; padding-inline: 18px; }
   .ez-steps ol { margin-bottom: 6px; }
   .ez-go { min-height: 54px; }
   .ez-scout { inset: 26px 24px; }

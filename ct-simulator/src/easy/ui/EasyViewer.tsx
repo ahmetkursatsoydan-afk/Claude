@@ -355,12 +355,15 @@ function Wipe({ v, set }: { v: number; set: (v: number) => void }) {
   );
 }
 
+/** Kısa çekimlerde (baş, kalça) harita ince bir şerit olmasın diye yan boşluk kırpılır. */
+const R_W = (len: number): number => Math.max(230, Math.min(400, len * 0.95));
+
 /** "Neredeyiz?" – ön görüntü üzerinde şu anki kesitin yeri; sürüklenebilir. */
 function LevelMap({ A, k, go }: { A: SeriesData; k: number; go: (k: number) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const td = topoStore.current;
   const z0 = td ? Math.max(td.z0, A.zs[0] - 34) : 0, z1 = td ? Math.min(td.z0 + td.rows * td.dz, A.zs[A.zs.length - 1] + 34) : 1;
-  const W = 400;
+  const W = R_W(z1 - z0);
   useEffect(() => {
     if (!td || !cv.current) return;
     const img = scoutCanvas(td, null);
@@ -371,7 +374,7 @@ function LevelMap({ A, k, go }: { A: SeriesData; k: number; go: (k: number) => v
     const g = c.getContext('2d')!;
     g.imageSmoothingQuality = 'high';
     g.drawImage(img, -((td.cols * td.dx - W) / 2) * s, -(z0 - td.z0) * s, td.cols * td.dx * s, td.rows * td.dz * s);
-  }, [td, A, z0, z1]);
+  }, [td, A, z0, z1, W]);
   if (!td) return null;
   const pick = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect();

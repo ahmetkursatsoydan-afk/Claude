@@ -83,9 +83,11 @@ function Pick() {
           ))}
         </div>
       </div>
-      <button className="ez-go" onClick={() => chooseRegion(sel)}>
-        {R.title} çekimine başla
-      </button>
+      <div className="ez-act">
+        <button className="ez-go" onClick={() => chooseRegion(sel)}>
+          {R.title} çekimine başla
+        </button>
+      </div>
       <button className="ez-second" onClick={() => void runAll(sel)}>
         Hazırlığı sen yap, doğrudan görüntülere geçelim
       </button>
@@ -157,15 +159,19 @@ function Lay({ R }: { R: Region }) {
       </p>
       {centered ? (
         <>
-          <button className="ez-go" onClick={goScout}>
-            Devam
-          </button>
+          <div className="ez-act">
+            <button className="ez-go" onClick={goScout}>
+              Devam
+            </button>
+          </div>
           <QuizCard id="ortala" />
         </>
       ) : (
-        <button className="ez-second" onClick={() => void centerForMe()}>
-          Benim yerime ortala
-        </button>
+        <div className="ez-act">
+          <button className="ez-second" onClick={() => void centerForMe()}>
+            Benim yerime ortala
+          </button>
+        </div>
       )}
     </>
   );
@@ -269,12 +275,14 @@ function Scout({ R }: { R: Region }) {
     <>
       <h1>Nereden nereye çekelim?</h1>
       <p>Sarı çizgileri röntgenin üzerinde sürükle. {what} iki çizginin arasında kalsın.</p>
-      <p className={'ez-status' + (c.ok ? ' ok' : ' warn')} role="status">
+      <p className={'ez-status' + (c.ok ? ' ok' : ' bad')} role="status">
         {c.text}
       </p>
-      <button className="ez-go" disabled={!c.ok} onClick={goSettings}>
-        Aralık tamam
-      </button>
+      <div className="ez-act">
+        <button className="ez-go" disabled={!c.ok} onClick={goSettings}>
+          Aralık tamam
+        </button>
+      </div>
       {!c.ok && (
         <button className="ez-second" onClick={rangeForMe}>
           Benim yerime ayarla
@@ -323,9 +331,11 @@ function Settings({ R }: { R: Region }) {
         <Meter tone="dose" label="Hastanın alacağı ışın" text={`${num(plan.effDose, plan.effDose < 1 ? 2 : 1)} mSv, ${doseWords(plan.effDose)}`} value={1 / full} />
         <Meter tone="noise" label="Görüntüdeki kum" text={noise ? `±${num(noise, 0)} HU` : 'hesaplanıyor'} value={noise / (R.id === 'beyin' ? 16 : R.id === 'akciger' ? 130 : 45)} />
       </div>
-      <button className="ez-go" onClick={goScan}>
-        Bu ayarlarla devam
-      </button>
+      <div className="ez-act">
+        <button className="ez-go" onClick={goScan}>
+          Bu ayarlarla devam
+        </button>
+      </div>
       <QuizCard id="ayar" />
     </>
   );
