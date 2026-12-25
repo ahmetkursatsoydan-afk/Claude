@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../../../state/store';
 import { Slider } from '../../controls';
 import { LineChart } from '../../physics/LineChart';
-import { useFormation, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, NeedData, SERIES, autoWindow, sinoRow, binToMm } from '../common';
+import { useFormation, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, NeedData, SERIES, autoWindow, sinoRow, binToMm, Notes } from '../common';
 
 const SUP: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 
@@ -145,18 +145,6 @@ function CountsBody(p: {
   const step = 180 / nv;
   return (
     <>
-      <Explain title="Dedektör fotonları sayar – ve sayım rastgeledir">
-        <p>
-          Her ışın için dedektöre ulaşan foton sayısı N, Beer–Lambert yasasının öngördüğü <b>ortalama</b> değer (N̄ = N₀·e^−p) etrafında rastgele dalgalanır. Fotonların gelişi
-          bağımsız olaylardır → <b>Poisson dağılımı</b>: standart sapma σ_N = √N̄. Bağıl gürültü σ_N / N̄ = 1/√N̄ olduğundan, az foton alan ışınlar bağıl olarak çok daha gürültülüdür.
-        </p>
-        <p>
-          Klinik BT dedektörleri fotonları tek tek saymaz, enerjilerini <b>toplar</b> (enerji-integre eden dedektör): yüksek enerjili fotonun katkısı daha büyüktür. Bu “bileşik
-          Poisson” istatistiğinde gürültü, eşdeğer bir Poisson sayımıyla ifade edilir: <b>NEQ</b> (gürültü-eşdeğer kuanta). Burada gösterilen “sayım”lar NEQ ölçeğindedir. Ayrıca her
-          kanalda sabit bir <b>elektronik gürültü</b> tabanı vardır (burada σ ≈ 2 sayım); çok düşük sayımlarda baskın hâle gelir.
-        </p>
-      </Explain>
-
       <div className="fx-ctrl">
         <span className="lab">Görünüm açısı θ</span>
         <div style={{ flex: '1 1 220px', maxWidth: 380, minWidth: 0 }}>
@@ -259,51 +247,64 @@ function CountsBody(p: {
         <StatChip label="Etkin mAs" value={`${mAs}`} />
         <StatChip label="Kesit kalınlığı" value={`${thick} mm`} />
       </div>
+
       <div className="fx-stats">
         <StatChip label="Tahmin: mAs ×½" value={`σ ≈ ${(sigma * Math.SQRT2).toFixed(1)} HU · doz ×½`} />
         <StatChip label="Tahmin: mAs ×2" value={`σ ≈ ${(sigma / Math.SQRT2).toFixed(1)} HU · doz ×2`} />
         <StatChip label="Tahmin: mAs ×4" value={`σ ≈ ${(sigma / 2).toFixed(1)} HU · doz ×4`} />
       </div>
 
-      <Formula note="Poisson: varyans = ortalama. Görüntü gürültüsü, toplanan foton sayısının kareköküyle ters orantılıdır (kernel, kVp, hasta boyutu ve rekonstrüksiyon yöntemi sabitken).">
-        σ_N = √N̄ &nbsp;;&nbsp; σ_p ≈ 1/√N̄ &nbsp;;&nbsp; σ_görüntü ∝ 1/√(mAs · kesit kalınlığı)
-      </Formula>
-
-      <Explain title="Foton açlığı ve mAs–doz dengesi">
-        <p>
-          Bir ışının sayımı çok küçüldüğünde (birkaç–birkaç on foton) Poisson gürültüsü ve elektronik gürültü sinyale yaklaşır; hatta ölçülen değer sıfır ya da negatif olabilir ve
-          logaritması alınamaz. Buna <b>foton açlığı</b> denir. Sistemler bu ışınları komşularıyla ortalayarak (uyarlamalı filtre) düzeltir, ancak sonuçta çizgisel artefaktlar kalabilir
-          (metal ve omuz düzeyindeki koyu/parlak çizgiler – artefakt atlasında örneği vardır). Bu simülasyonda NEQ &lt; 20 olan ışınlar “aç” sayılır.
-        </p>
-        <p>
-          Foton sayısı mAs ile (ve kesit kalınlığıyla) doğru orantılıdır. mAs'ı iki katına çıkarmak gürültüyü yalnızca √2 kat (≈ %29) azaltır, ama hasta dozunu iki katına çıkarır.
-          Gürültüyü yarıya indirmek için 4 kat doz gerekir. Bu yüzden doz optimizasyonu, tanı için “yeterli” gürültü düzeyini hedefler.
-        </p>
-      </Explain>
-
-      <Points
-        items={[
-          <>
-            Üst çubuktan <b>mAs</b>'ı değiştirin (ör. 150 → 600): σ yaklaşık yarıya iner; sayım profilleri log eksende ≈ 0,6 dekad (×4) yukarı kayar.
-          </>,
-          <>
-            <b>Kesit kalınlığını</b> 5 mm → 1 mm yapın: fotonlar 5 kat azalır, σ ≈ √5 ≈ 2,2 kat artar (mAs sabitken).
-          </>,
-          <>
-            Ölçülen sayım (turuncu) beklenen ortalama etrafında dalgalanır; dalgalanma logaritmik eksende <b>az fotonlu</b> bölgelerde belirgin biçimde büyür.
-          </>,
-          <>
-            Kuramsal ve ölçülen σ_p eğrileri büyük ölçüde örtüşür: gürültü gerçekten 1/√N kuralını izler. Nesne kenarlarında yerel std, keskin geçişler nedeniyle biraz sapabilir.
-          </>,
-          <>
-            Açıyı değiştirin: yan (lateral) projeksiyonlarda yol daha uzun olduğundan en düşük sayım genellikle ön-arka projeksiyondakinden belirgin biçimde azdır.
-          </>,
-        ]}
-      />
       <p className="fx-cap" style={{ textAlign: 'left' }}>
         Basitleştirilmiş eğitim simülasyonudur: sayım ölçeği gerçek tarayıcıların mutlak değerlerini değil, oranlarını ve istatistiğini yansıtacak şekilde ayarlanmıştır. Saçılma
         açıksa beklenen sayım saçılan fotonları da içerir.
       </p>
+
+      <Notes>
+        <Points
+          items={[
+            <>
+              Üst çubuktan <b>mAs</b>'ı değiştirin (ör. 150 → 600): σ yaklaşık yarıya iner; sayım profilleri log eksende ≈ 0,6 dekad (×4) yukarı kayar.
+            </>,
+            <>
+              <b>Kesit kalınlığını</b> 5 mm → 1 mm yapın: fotonlar 5 kat azalır, σ ≈ √5 ≈ 2,2 kat artar (mAs sabitken).
+            </>,
+            <>
+              Ölçülen sayım (turuncu) beklenen ortalama etrafında dalgalanır; dalgalanma logaritmik eksende <b>az fotonlu</b> bölgelerde belirgin biçimde büyür.
+            </>,
+            <>
+              Kuramsal ve ölçülen σ_p eğrileri büyük ölçüde örtüşür: gürültü gerçekten 1/√N kuralını izler. Nesne kenarlarında yerel std, keskin geçişler nedeniyle biraz sapabilir.
+            </>,
+            <>
+              Açıyı değiştirin: yan (lateral) projeksiyonlarda yol daha uzun olduğundan en düşük sayım genellikle ön-arka projeksiyondakinden belirgin biçimde azdır.
+            </>,
+          ]}
+        />
+        <Explain title="Dedektör fotonları sayar – ve sayım rastgeledir">
+          <p>
+            Her ışın için dedektöre ulaşan foton sayısı N, Beer–Lambert yasasının öngördüğü <b>ortalama</b> değer (N̄ = N₀·e^−p) etrafında rastgele dalgalanır. Fotonların gelişi
+            bağımsız olaylardır → <b>Poisson dağılımı</b>: standart sapma σ_N = √N̄. Bağıl gürültü σ_N / N̄ = 1/√N̄ olduğundan, az foton alan ışınlar bağıl olarak çok daha gürültülüdür.
+          </p>
+          <p>
+            Klinik BT dedektörleri fotonları tek tek saymaz, enerjilerini <b>toplar</b> (enerji-integre eden dedektör): yüksek enerjili fotonun katkısı daha büyüktür. Bu “bileşik
+            Poisson” istatistiğinde gürültü, eşdeğer bir Poisson sayımıyla ifade edilir: <b>NEQ</b> (gürültü-eşdeğer kuanta). Burada gösterilen “sayım”lar NEQ ölçeğindedir. Ayrıca her
+            kanalda sabit bir <b>elektronik gürültü</b> tabanı vardır (burada σ ≈ 2 sayım); çok düşük sayımlarda baskın hâle gelir.
+          </p>
+        </Explain>
+        <Formula note="Poisson: varyans = ortalama. Görüntü gürültüsü, toplanan foton sayısının kareköküyle ters orantılıdır (kernel, kVp, hasta boyutu ve rekonstrüksiyon yöntemi sabitken).">
+          σ_N = √N̄ &nbsp;;&nbsp; σ_p ≈ 1/√N̄ &nbsp;;&nbsp; σ_görüntü ∝ 1/√(mAs · kesit kalınlığı)
+        </Formula>
+        <Explain title="Foton açlığı ve mAs–doz dengesi">
+          <p>
+            Bir ışının sayımı çok küçüldüğünde (birkaç–birkaç on foton) Poisson gürültüsü ve elektronik gürültü sinyale yaklaşır; hatta ölçülen değer sıfır ya da negatif olabilir ve
+            logaritması alınamaz. Buna <b>foton açlığı</b> denir. Sistemler bu ışınları komşularıyla ortalayarak (uyarlamalı filtre) düzeltir, ancak sonuçta çizgisel artefaktlar kalabilir
+            (metal ve omuz düzeyindeki koyu/parlak çizgiler – artefakt atlasında örneği vardır). Bu simülasyonda NEQ &lt; 20 olan ışınlar “aç” sayılır.
+          </p>
+          <p>
+            Foton sayısı mAs ile (ve kesit kalınlığıyla) doğru orantılıdır. mAs'ı iki katına çıkarmak gürültüyü yalnızca √2 kat (≈ %29) azaltır, ama hasta dozunu iki katına çıkarır.
+            Gürültüyü yarıya indirmek için 4 kat doz gerekir. Bu yüzden doz optimizasyonu, tanı için “yeterli” gürültü düzeyini hedefler.
+          </p>
+        </Explain>
+      </Notes>
     </>
   );
 }

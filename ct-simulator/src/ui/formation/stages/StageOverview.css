@@ -30,4 +30,4 @@
 .fxov-hl { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .fxov-hl .fx-explain { max-width: none; border-color: var(--warn); }
 .fxov-hl .fx-explain button { margin-top: 4px; }
-.fxov-sec { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent); }
+.fxov-sec { margin: 4px 0 0; font-size: 12px; letter-spacing: 0.5px; color: var(--accent); }

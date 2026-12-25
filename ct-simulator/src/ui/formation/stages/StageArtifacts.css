@@ -18,7 +18,7 @@
 .fxa-head .sp { flex: 1; }
 .fxa-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
 .fxa-block { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; }
-.fxa-block h5 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent); }
+.fxa-block h5 { margin: 0 0 4px; font-size: 11px; letter-spacing: 0.5px; color: var(--accent); }
 .fxa-block.fix h5 { color: #6fa8ee; }
 
 .fxa-var { display: grid; gap: 6px; align-content: start; min-width: 0; }
@@ -28,7 +28,7 @@
 .fxa-role.artifact { color: #f08a5d; border-color: #d95926; }
 .fxa-role.fix { color: #6fa8ee; border-color: #3987e5; }
 .fxa-vlabel { font-size: 12.5px; color: var(--text); font-weight: 600; }
-.fxa-sub { font-size: 10.5px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
+.fxa-sub { font-size: 10.5px; color: var(--dim); letter-spacing: 0.4px; margin-top: 2px; }
 .fxa-var .fx-stats { gap: 6px; }
 .fxa-var .fx-stat { min-width: 70px; padding: 4px 8px; }
 .fxa-var .fx-stat .v { font-size: 13px; }

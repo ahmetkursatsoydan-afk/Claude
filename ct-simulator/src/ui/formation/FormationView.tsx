@@ -27,6 +27,8 @@ import './formation.css';
 
 export interface StageDef {
   id: string;
+  /** başlığın altındaki tek cümle: ne yapılacak, ne görülecek */
+  lead: string;
   title: string;
   short: string;
   chain: ChainStep[];
@@ -34,19 +36,19 @@ export interface StageDef {
 }
 
 export const STAGES: StageDef[] = [
-  { id: 'overview', title: 'Genel bakış: BT görüntüsü nasıl oluşur?', short: 'Genel bakış', chain: [], Comp: StageOverview },
-  { id: 'object', title: 'Nesne: zayıflatma katsayısı haritası μ(x, y)', short: 'Nesne (μ)', chain: ['patient'], Comp: StageObject },
-  { id: 'beam', title: 'X-ışını demeti: spektrum ve papyon filtresi', short: 'X-ışını demeti', chain: ['tube'], Comp: StageBeam },
-  { id: 'projection', title: 'Tek projeksiyon: Beer–Lambert yasası', short: 'Tek projeksiyon', chain: ['patient', 'detector'], Comp: StageProjection },
-  { id: 'sinogram', title: 'Sinogram: tüm açılardan projeksiyonlar', short: 'Sinogram', chain: ['sampling'], Comp: StageSinogram },
-  { id: 'counts', title: 'Foton sayımı ve kuantum gürültüsü', short: 'Sayım ve gürültü', chain: ['detector'], Comp: StageCounts },
-  { id: 'preproc', title: 'Ön işleme: log dönüşümü ve ışın sertleşmesi düzeltmesi', short: 'Log + sertleşme', chain: ['preproc'], Comp: StagePreprocess },
-  { id: 'backproj', title: 'Basit (filtresiz) geri izdüşüm', short: 'Geri izdüşüm', chain: ['recon'], Comp: StageBackprojection },
-  { id: 'filter', title: 'Filtreleme: rampa filtresi × kernel', short: 'Filtreleme', chain: ['recon'], Comp: StageFilter },
-  { id: 'fbp', title: 'Filtreli geri izdüşüm (FBP): görüntü açı açı oluşur', short: 'FBP', chain: ['recon'], Comp: StageFbp },
-  { id: 'display', title: 'Hounsfield birimi ve pencereleme', short: 'HU ve pencere', chain: ['display'], Comp: StageDisplay },
-  { id: 'iterative', title: 'İteratif rekonstrüksiyon: tahmin et – karşılaştır – düzelt', short: 'İteratif rekon', chain: ['recon'], Comp: StageIterative },
-  { id: 'artifacts', title: 'Artefaktlar nasıl oluşur?', short: 'Artefakt atlası', chain: [], Comp: StageArtifacts },
+  { id: 'overview', lead: 'Işın ölçülür, gölgeler dizilir, filtrelenir ve geri yayılır; sonunda kesit çıkar. Bir resme tıklayın, o aşamaya gidin.', title: 'Genel bakış: BT görüntüsü nasıl oluşur?', short: 'Genel bakış', chain: [], Comp: StageOverview },
+  { id: 'object', lead: 'Görüntünün üzerinde gezinin: her noktada dokunun ışını ne kadar tuttuğunu ve HU karşılığını okuyun.', title: 'Nesne: zayıflatma katsayısı haritası μ(x, y)', short: 'Nesne (μ)', chain: ['patient'], Comp: StageObject },
+  { id: 'beam', lead: 'Üst çubuktan kVp’yi değiştirin: eğri sağa uzadıkça ışın vücudu daha kolay geçer.', title: 'X-ışını demeti: spektrum ve papyon filtresi', short: 'X-ışını demeti', chain: ['tube'], Comp: StageBeam },
+  { id: 'projection', lead: 'Oynat’a basın ya da açıyı kaydırın: tüp döndükçe hastanın o açıdaki gölgesi değişir.', title: 'Tek projeksiyon: Beer–Lambert yasası', short: 'Tek projeksiyon', chain: ['patient', 'detector'], Comp: StageProjection },
+  { id: 'sinogram', lead: 'Nesnede bir noktaya tıklayın: o noktanın bütün açılarda çizdiği eğri sinogramda belirir.', title: 'Sinogram: tüm açılardan projeksiyonlar', short: 'Sinogram', chain: ['sampling'], Comp: StageSinogram },
+  { id: 'counts', lead: 'Üst çubuktan mAs’ı azaltın: dedektöre ulaşan foton azaldıkça eğri titrer, görüntü kumlanır.', title: 'Foton sayımı ve kuantum gürültüsü', short: 'Sayım ve gürültü', chain: ['detector'], Comp: StageCounts },
+  { id: 'preproc', lead: 'Sayılan foton, logaritmayla “ışın ne kadar doku geçti” bilgisine çevrilir. kVp’yi değiştirip düzeltilmiş ve ham eğrilerin farkına bakın.', title: 'Ön işleme: log dönüşümü ve ışın sertleşmesi düzeltmesi', short: 'Log + sertleşme', chain: ['preproc'], Comp: StagePreprocess },
+  { id: 'backproj', lead: 'Oynat’a basın: her açının gölgesi geldiği yöne geri yayılır. Şekil belirir ama bulanık kalır.', title: 'Basit (filtresiz) geri izdüşüm', short: 'Geri izdüşüm', chain: ['recon'], Comp: StageBackprojection },
+  { id: 'filter', lead: 'Üst çubuktan kernel’i değiştirin: kemik kerneli kenarları öne çıkarır, gürültüyü de büyütür.', title: 'Filtreleme: rampa filtresi × kernel', short: 'Filtreleme', chain: ['recon'], Comp: StageFilter },
+  { id: 'fbp', lead: 'Oynat’a basın: açı sayısı arttıkça çizgiler kaybolur, keskin kesit ortaya çıkar.', title: 'Filtreli geri izdüşüm (FBP): görüntü açı açı oluşur', short: 'FBP', chain: ['recon'], Comp: StageFbp },
+  { id: 'display', lead: 'Görüntünün üzerinde sürükleyin: sağa sola kontrastı, yukarı aşağı parlaklığı değiştirir. Ölçülen değer hiç değişmez.', title: 'Hounsfield birimi ve pencereleme', short: 'HU ve pencere', chain: ['display'], Comp: StageDisplay },
+  { id: 'iterative', lead: 'Oynat’a basın: bilgisayar bir görüntü tahmin eder, ölçümle karşılaştırır ve her turda düzeltir.', title: 'İteratif rekonstrüksiyon: tahmin et – karşılaştır – düzelt', short: 'İteratif rekon', chain: ['recon'], Comp: StageIterative },
+  { id: 'artifacts', lead: 'Bir artefakt seçin. A ideal görüntü, B bozulmuş hâli, C düzeltilmiş hâli.', title: 'Artefaktlar nasıl oluşur?', short: 'Artefakt atlası', chain: [], Comp: StageArtifacts },
 ];
 
 function SourceBar() {
@@ -146,6 +148,7 @@ export function FormationView() {
               Aşama {stage} / {STAGES.length - 1}
             </div>
             <h2>{S.title}</h2>
+            <p className="fx-lead">{S.lead}</p>
             {S.chain.length > 0 && <PipelineMap highlight={S.chain} compact />}
           </header>
           <div className="fx-content" key={S.id}>

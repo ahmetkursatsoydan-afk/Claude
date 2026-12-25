@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { LineChart } from '../../physics/LineChart';
 import { Seg, Slider } from '../../controls';
-import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, StepPlayer, binToMm, sinoRow, useFormation, wl } from '../common';
+import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, StepPlayer, binToMm, sinoRow, useFormation, wl, Notes } from '../common';
 
 const R_MM = 250; // SFOV yarıçapı
 const N_RAYS = 13;
@@ -178,14 +178,6 @@ export function StageProjection() {
 
   return (
     <>
-      <Explain title="Bir projeksiyon = ışın demetinin nesneye düşürdüğü “gölge”">
-        <p>
-          Belirli bir gantri açısında (θ) tüp ve dedektör karşı karşıyadır. Dedektördeki her kanal, kaynaktan kendisine uzanan <b>tek bir ışın</b> boyunca
-          dokuların toplam zayıflatmasını ölçer. Tüm kanalların değerleri birlikte o açıdaki <b>projeksiyonu</b> (profil) oluşturur – nesnenin o yönden düşürdüğü
-          bir gölge gibidir. Görüntünün üzerine tıklayarak (veya sürükleyerek) bir ışın seçin; θ'yı kaydırarak gantriyi döndürün.
-        </p>
-      </Explain>
-
       <div className="fx-ctrl">
         <span className="lab">Gantri açısı θ</span>
         <div style={{ flex: '1 1 260px', minWidth: 200, maxWidth: 400 }}>
@@ -290,34 +282,41 @@ export function StageProjection() {
         </div>
       </Figure>
 
-      <Formula
-        note={
-          <>
-            I₀: hasta yokken kanala gelen foton sayısı (papyon dahil), μ(l): ışın boyunca zayıflatma katsayısı (cm⁻¹). Gerçek tarayıcıda yelpaze (fan-beam) verisi bu paralel
-            geometriye yeniden düzenlenir (rebinning); simülasyon 180°'lik paralel-ışın görünümleri kullanır ({nv} görünüm × {nb} kanal, {ds} mm aralık). Basitleştirilmiş eğitsel model.
-          </>
-        }
-      >
-        I = I₀ · e<sup>−∫ μ(l) dl</sup> &nbsp;&nbsp;⇒&nbsp;&nbsp; p = −ln(I / I₀) = ∫ μ(l) dl
-      </Formula>
-
-      <Explain title="Bilgi burada kaybolur">
-        <p>
-          Dedektör, ışın boyunca karşılaşılan μ değerlerinin yalnızca <b>toplamını</b> görür; hangi derinlikte ne kadar zayıflama olduğunu bilmez. 10 cm su ile
-          5 cm su + biraz kemik aynı çizgi integralini verebilir. Tek bir projeksiyondan nesneyi geri elde etmek bu yüzden imkânsızdır; nesneyi çok sayıda açıdan
-          “görmek” (sinogram) ve bu toplamları ters çevirmek – yani <b>rekonstrüksiyon</b> – gerekir.
-        </p>
-      </Explain>
-
-      <Points
-        items={[
-          <>Her dedektör kanalı <b>tek bir çizgi integrali</b> ölçer: profilin her noktası, görüntüdeki bir ışının tümüyle ilgilidir.</>,
-          <>Uzun yollar (gövdenin merkezi) ve <b>kemik</b> daha fazla zayıflatır: çizgi integrali yükselir, I/I₀ ve foton sayısı düşer.</>,
-          <>θ'yı oynatın: profil, nesnenin o yöndeki gölgesi olarak şekil değiştirir. Yan yana duran yapılar bazı açılarda üst üste biner – tek projeksiyonda derinlik bilgisi yoktur.</>,
-          <>Mono ve poli eğrileri arasındaki fark ışın sertleşmesidir; yolun uzadığı yerde büyür (Aşama 6'da düzeltilir).</>,
-          <>Foton sayısı logaritmik eksende 3–4 dekad değişir: merkez kanallar en gürültülüdür. Bu, sonraki sayım/gürültü aşamasının konusudur.</>,
-        ]}
-      />
+      <Notes>
+        <Points
+          items={[
+            <>Her dedektör kanalı <b>tek bir çizgi integrali</b> ölçer: profilin her noktası, görüntüdeki bir ışının tümüyle ilgilidir.</>,
+            <>Uzun yollar (gövdenin merkezi) ve <b>kemik</b> daha fazla zayıflatır: çizgi integrali yükselir, I/I₀ ve foton sayısı düşer.</>,
+            <>θ'yı oynatın: profil, nesnenin o yöndeki gölgesi olarak şekil değiştirir. Yan yana duran yapılar bazı açılarda üst üste biner – tek projeksiyonda derinlik bilgisi yoktur.</>,
+            <>Mono ve poli eğrileri arasındaki fark ışın sertleşmesidir; yolun uzadığı yerde büyür (Aşama 6'da düzeltilir).</>,
+            <>Foton sayısı logaritmik eksende 3–4 dekad değişir: merkez kanallar en gürültülüdür. Bu, sonraki sayım/gürültü aşamasının konusudur.</>,
+          ]}
+        />
+        <Explain title="Bir projeksiyon = ışın demetinin nesneye düşürdüğü “gölge”">
+          <p>
+            Belirli bir gantri açısında (θ) tüp ve dedektör karşı karşıyadır. Dedektördeki her kanal, kaynaktan kendisine uzanan <b>tek bir ışın</b> boyunca
+            dokuların toplam zayıflatmasını ölçer. Tüm kanalların değerleri birlikte o açıdaki <b>projeksiyonu</b> (profil) oluşturur – nesnenin o yönden düşürdüğü
+            bir gölge gibidir. Görüntünün üzerine tıklayarak (veya sürükleyerek) bir ışın seçin; θ'yı kaydırarak gantriyi döndürün.
+          </p>
+        </Explain>
+        <Formula
+          note={
+            <>
+              I₀: hasta yokken kanala gelen foton sayısı (papyon dahil), μ(l): ışın boyunca zayıflatma katsayısı (cm⁻¹). Gerçek tarayıcıda yelpaze (fan-beam) verisi bu paralel
+              geometriye yeniden düzenlenir (rebinning); simülasyon 180°'lik paralel-ışın görünümleri kullanır ({nv} görünüm × {nb} kanal, {ds} mm aralık). Basitleştirilmiş eğitsel model.
+            </>
+          }
+        >
+          I = I₀ · e<sup>−∫ μ(l) dl</sup> &nbsp;&nbsp;⇒&nbsp;&nbsp; p = −ln(I / I₀) = ∫ μ(l) dl
+        </Formula>
+        <Explain title="Bilgi burada kaybolur">
+          <p>
+            Dedektör, ışın boyunca karşılaşılan μ değerlerinin yalnızca <b>toplamını</b> görür; hangi derinlikte ne kadar zayıflama olduğunu bilmez. 10 cm su ile
+            5 cm su + biraz kemik aynı çizgi integralini verebilir. Tek bir projeksiyondan nesneyi geri elde etmek bu yüzden imkânsızdır; nesneyi çok sayıda açıdan
+            “görmek” (sinogram) ve bu toplamları ters çevirmek – yani <b>rekonstrüksiyon</b> – gerekir.
+          </p>
+        </Explain>
+      </Notes>
     </>
   );
 }

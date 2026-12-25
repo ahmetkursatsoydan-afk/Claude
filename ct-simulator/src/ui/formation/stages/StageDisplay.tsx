@@ -8,7 +8,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { LineChart } from '../../physics/LineChart';
 import { Seg, Slider } from '../../controls';
-import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, useFormation, wl } from '../common';
+import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, useFormation, wl, Notes } from '../common';
 import './StageDisplay.css';
 
 interface Preset {
@@ -101,22 +101,6 @@ export function StageDisplay() {
 
   return (
     <>
-      <Explain title="Ekranda gördüğümüz: sayı değil, gri tonu">
-        <p>
-          Rekonstrüksiyon her piksel için bir zayıflatma katsayısı μ (cm⁻¹) üretir. Bu sayı, suya göre bağıl bir ölçeğe çevrilir: <b>Hounsfield birimi (HU)</b>. Tanım gereği su 0 HU, hava −1000 HU'dur; yağ yaklaşık −100, yumuşak doku +30…+60, kontrastlı damar +150…+300, kortikal kemik +700…+1500 HU civarındadır.
-        </p>
-        <p>
-          BT verisi genellikle 12 bit veya daha geniş tamsayılar olarak saklanır (−1024…+3071 HU ve ötesi; 4096'dan fazla farklı değer). Monitör ise tipik olarak yalnızca <b>256 gri düzey</b> gösterir ve insan gözü bunlardan bile çok daha azını (birkaç on düzey) ayırt edebilir. Tüm HU aralığını doğrudan griye eşlesek karaciğer ile dalak arasındaki 10–20 HU'luk farklar tek bir gri tonunda kaybolurdu.
-        </p>
-        <p>
-          <b>Pencereleme</b> bu sorunu çözer: seçilen bir HU aralığı (merkez L, genişlik W) tüm gri skalaya yayılır. Pencerenin altındaki değerler siyah, üstündekiler beyaz olarak <b>kırpılır</b>. Dar pencere kontrastı artırır, ama aynı oranda gürültüyü de görünür kılar.
-        </p>
-      </Explain>
-
-      <Formula note="μ_su: aynı etkin enerjide suyun lineer zayıflatma katsayısı. Gri = 0 (L − W/2 altı) … 255 (L + W/2 üstü).">
-        HU = 1000 · (μ − μ<sub>su</sub>) / μ<sub>su</sub> &nbsp;&nbsp;·&nbsp;&nbsp; gri = 255 · [HU − (L − W/2)] / W
-      </Formula>
-
       <div className="sd-ctl">
         <div className="sd-g wide">
           <span className="sd-lab">Hazır pencere</span>
@@ -231,25 +215,42 @@ export function StageDisplay() {
           />
         ))}
       </Figure>
+
       <div className="sd-note">Aynı veri, dört farklı pencere: veri değişmedi, yalnızca HU → gri eşlemesi değişti. Bir küçük görüntüye tıklayarak o pencereyi büyük görüntüye uygulayabilirsiniz.</div>
 
-      <Points
-        items={[
-          <>
-            <b>Dar pencere (ör. beyin 80/40)</b>: 1 gri düzey ≈ 0,3 HU olur; birkaç HU'luk doku farkı görünür hâle gelir, ama gürültü de aynı oranda büyütülür. Şu anki pencerede σ ≈ {fbpNoise.toFixed(1)} HU gürültü ekranda ≈ {noiseGray.toFixed(1)} gri düzeye karşılık geliyor.
-          </>,
-          <>
-            <b>Geniş pencere (ör. kemik 2000/500)</b>: kemik iç yapısı ve kortikal sınırlar seçilir, yumuşak dokular tek bir gri tonuna erir; gürültü neredeyse görünmez.
-          </>,
-          <>
-            <b>Kırpma</b>: pencere dışındaki tüm değerler aynı siyah veya beyaz tonda görünür. Akciğer penceresinde kemik ve yumuşak doku ayrıntısı, yumuşak doku penceresinde akciğer parankimi kaybolur – bu yüzden aynı seri birden fazla pencerede değerlendirilir.
-          </>,
-          <>
-            <b>HU tamamen mutlak değildir</b>: μ enerjiye bağlıdır; HU kVp'ye ({kVp} kVp kullanılıyor), filtrelemeye, ışın sertleşmesine (kemik arkasında, büyük hastada), saçılmaya ve rekonstrüksiyon ayarlarına göre birkaç–onlarca HU kayabilir. Su kalibrasyonu yalnızca suyu 0 HU'ya sabitler.
-          </>,
-          <>Pencereleme yalnızca görüntülemedir: ölçüm (HU değerleri) değişmez. Bir ROI ölçümü pencereden bağımsızdır.</>,
-        ]}
-      />
+      <Notes>
+        <Points
+          items={[
+            <>
+              <b>Dar pencere (ör. beyin 80/40)</b>: 1 gri düzey ≈ 0,3 HU olur; birkaç HU'luk doku farkı görünür hâle gelir, ama gürültü de aynı oranda büyütülür. Şu anki pencerede σ ≈ {fbpNoise.toFixed(1)} HU gürültü ekranda ≈ {noiseGray.toFixed(1)} gri düzeye karşılık geliyor.
+            </>,
+            <>
+              <b>Geniş pencere (ör. kemik 2000/500)</b>: kemik iç yapısı ve kortikal sınırlar seçilir, yumuşak dokular tek bir gri tonuna erir; gürültü neredeyse görünmez.
+            </>,
+            <>
+              <b>Kırpma</b>: pencere dışındaki tüm değerler aynı siyah veya beyaz tonda görünür. Akciğer penceresinde kemik ve yumuşak doku ayrıntısı, yumuşak doku penceresinde akciğer parankimi kaybolur – bu yüzden aynı seri birden fazla pencerede değerlendirilir.
+            </>,
+            <>
+              <b>HU tamamen mutlak değildir</b>: μ enerjiye bağlıdır; HU kVp'ye ({kVp} kVp kullanılıyor), filtrelemeye, ışın sertleşmesine (kemik arkasında, büyük hastada), saçılmaya ve rekonstrüksiyon ayarlarına göre birkaç–onlarca HU kayabilir. Su kalibrasyonu yalnızca suyu 0 HU'ya sabitler.
+            </>,
+            <>Pencereleme yalnızca görüntülemedir: ölçüm (HU değerleri) değişmez. Bir ROI ölçümü pencereden bağımsızdır.</>,
+          ]}
+        />
+        <Explain title="Ekranda gördüğümüz: sayı değil, gri tonu">
+          <p>
+            Rekonstrüksiyon her piksel için bir zayıflatma katsayısı μ (cm⁻¹) üretir. Bu sayı, suya göre bağıl bir ölçeğe çevrilir: <b>Hounsfield birimi (HU)</b>. Tanım gereği su 0 HU, hava −1000 HU'dur; yağ yaklaşık −100, yumuşak doku +30…+60, kontrastlı damar +150…+300, kortikal kemik +700…+1500 HU civarındadır.
+          </p>
+          <p>
+            BT verisi genellikle 12 bit veya daha geniş tamsayılar olarak saklanır (−1024…+3071 HU ve ötesi; 4096'dan fazla farklı değer). Monitör ise tipik olarak yalnızca <b>256 gri düzey</b> gösterir ve insan gözü bunlardan bile çok daha azını (birkaç on düzey) ayırt edebilir. Tüm HU aralığını doğrudan griye eşlesek karaciğer ile dalak arasındaki 10–20 HU'luk farklar tek bir gri tonunda kaybolurdu.
+          </p>
+          <p>
+            <b>Pencereleme</b> bu sorunu çözer: seçilen bir HU aralığı (merkez L, genişlik W) tüm gri skalaya yayılır. Pencerenin altındaki değerler siyah, üstündekiler beyaz olarak <b>kırpılır</b>. Dar pencere kontrastı artırır, ama aynı oranda gürültüyü de görünür kılar.
+          </p>
+        </Explain>
+        <Formula note="μ_su: aynı etkin enerjide suyun lineer zayıflatma katsayısı. Gri = 0 (L − W/2 altı) … 255 (L + W/2 üstü).">
+          HU = 1000 · (μ − μ<sub>su</sub>) / μ<sub>su</sub> &nbsp;&nbsp;·&nbsp;&nbsp; gri = 255 · [HU − (L − W/2)] / W
+        </Formula>
+      </Notes>
     </>
   );
 }

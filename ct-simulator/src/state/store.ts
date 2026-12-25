@@ -208,7 +208,7 @@ export const useApp = create<AppState>()((set, get) => ({
     note: null,
   },
   exp: { id: null, status: 'idle', step: '', series: [] },
-  formation: { stage: 0, src: DEFAULT_SOURCE, status: 'idle', msg: '', ver: 0, iterOpts: DEFAULT_ITER, iterStatus: 'idle', iterVer: 0, atlas: {}, atlasVer: 0, atlasSel: 'noise' },
+  formation: { stage: 0, src: { ...DEFAULT_SOURCE, region: 'abdomen' }, status: 'idle', msg: '', ver: 0, iterOpts: DEFAULT_ITER, iterStatus: 'idle', iterVer: 0, atlas: {}, atlasVer: 0, atlasSel: 'noise' },
   physicsSliceZ: null,
   log: [{ t: Date.now(), text: 'Sistem hazır. Eğitim amaçlı sentetik BT simülatörü – gerçek hasta verisi kullanılmaz.', level: 'info' }],
   hw: { tableH: 0.52, tableT: -1170, rotor: 0, beam: 'off', lasers: true, cover: 'opaque', interlock: '', patientT: 0 },

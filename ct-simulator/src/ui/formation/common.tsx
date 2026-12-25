@@ -314,6 +314,11 @@ export function Explain({ title, children }: { title?: ReactNode; children: Reac
   );
 }
 
+/** Etkileşimli bölümün altındaki açıklamalar: geniş ekranda iki sütun. */
+export function Notes({ children }: { children: ReactNode }) {
+  return <div className="fx-notes">{children}</div>;
+}
+
 /** "Dikkat edin" maddeleri. */
 export function Points({ title = 'Neye dikkat etmeli?', items }: { title?: string; items: ReactNode[] }) {
   return (

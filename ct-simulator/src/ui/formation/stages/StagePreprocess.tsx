@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import { LineChart } from '../../physics/LineChart';
 import { Slider } from '../../controls';
-import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, autoWindow, sinoRow, toPts, binToMm, SERIES } from '../common';
+import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, autoWindow, sinoRow, toPts, binToMm, SERIES, Notes } from '../common';
 
 /** a − b (aynı boy) */
 function diff(a: Float32Array, b: Float32Array): Float32Array {
@@ -130,18 +130,6 @@ export function StagePreprocess() {
 
   return (
     <>
-      <Explain title="Ölçülen sayımdan çizgi integraline">
-        <p>
-          Dedektör, her ışın için kaç fotonun ulaştığını (I) ölçer. Rekonstrüksiyon ise ışın boyunca zayıflatma katsayılarının <b>toplamını</b> (çizgi integralini) ister. Beer–Lambert yasasına göre I = I₀·exp(−∫μ dl) olduğundan, ölçümün
-          zayıflatmasız referansa (I₀) oranının negatif logaritması bu toplamı verir. I₀, hasta yokken yapılan <b>hava kalibrasyonundan</b> ve tüp çıkışındaki anlık dalgalanmaları izleyen <b>referans dedektörlerden</b> gelir; papyon filtresi
-          nedeniyle her kanal için farklıdır.
-        </p>
-      </Explain>
-      <Formula note="I₀: hava kalibrasyonu × referans dedektör; p boyutsuzdur (μ [cm⁻¹] × uzunluk [cm]).">p = −ln(I / I₀) = ∫ μ(x, y) dl</Formula>
-      <Formula note="f_BHC: her papyon (bowtie) konumu için su fantomuyla kalibre edilmiş eğri – polikromatik ölçümü, E_ref'teki ideal monokromatik değere taşır.">
-        p_düz = f_BHC(p) ≈ μ_su(E_ref) · L_su
-      </Formula>
-
       <div className="fx-stats">
         <StatChip label="E_ref (etkin enerji)" value={`${main.eRef.toFixed(1)} keV`} />
         <StatChip label="μ_su(E_ref)" value={`${main.muRef.toFixed(3)} cm⁻¹`} />
@@ -271,48 +259,62 @@ export function StagePreprocess() {
           <Slider value={v} min={0} max={nv - 1} step={1} onChange={(x) => setView(Math.round(x))} />
         </div>
       </div>
+
       <LineChart series={prof} xLabel="s (mm, izomerkeze uzaklık)" yLabel="Çizgi integrali p" fmtY={f2} height={250} />
+
       <div className="fx-cap">
         Tek bir görünümün profili: mono (ideal) ile poli arasındaki fark sertleşme kaybıdır; ham ölçüm bunun gürültülü hâlidir; BHC sonrası p yeniden ideal eğriye yaklaşır (kemik içeren ışınlarda küçük bir açık kalır).
         {rgeo.nv !== nv && ` Not: düzeltilmiş p seyreltilmiş ${rgeo.nv} görünümlü sinogramdan, en yakın görünümle çizilmiştir.`}
       </div>
 
-      <Explain title="Neden logaritma?">
-        <p>
-          Sayımlar çarpımsal olarak azalır (her doku katmanı ışını bir oranla zayıflatır). Logaritma bu çarpımı <b>toplama</b> çevirir: p, ışın boyunca geçilen tüm piksellerin μ değerlerinin toplamıdır. Filtreli geri izdüşüm ve iteratif
-          yöntemler bu doğrusal ilişkiye (p = A·μ) dayanır; log almadan rekonstrüksiyon yapılamaz.
-        </p>
-        <p>
-          Bu simülasyonda doğrusallık yalnızca tek enerjide tam geçerlidir. Gerçek tüp ise geniş bir spektrum (ör. 120 kVp'de ~30–120 keV) üretir. Düşük enerjili fotonlar daha kolay soğurulduğundan ışın derinlere ilerledikçe sertleşir ve
-          ölçülen p, ideal değerin altında kalır. Düzeltilmezse görüntünün ortası dış kısmından koyu görünür (<b>kupa/çanak artefaktı</b>, “cupping”).
-        </p>
-      </Explain>
-
-      <Points
-        items={[
-          <>
-            <b>Log dönüşümü</b> Beer–Lambert yasasını doğrusallaştırır: ışın boyunca zayıflatmalar toplanabilir hâle gelir.
-          </>,
-          <>
-            <b>Işın sertleşmesi:</b> düşük enerjiler önce soğurulur → ortalama enerji derinlikle artar → etkin μ azalır → p kalınlıkla doğrusal artmaz.
-          </>,
-          <>
-            <b>Su BHC'si</b> her papyon konumu (kanal grubu) için ayrı kalibre edilir: papyon filtresi kenar kanallarda spektrumu zaten sertleştirdiğinden tek bir eğri kullanılsaydı kanallar arası tutarsızlık <b>halka artefaktlarına</b> yol
-            açardı.
-          </>,
-          <>
-            <b>Kemik ve iyot</b> sudan daha fazla sertleştirir; su eğrisi bunu tam düzeltemez → yoğun yapılar arasında koyu bantlar, kontrastlı damar yakınında çizgiler. Gerçek sistemler ikinci geçişli (görüntü tabanlı) düzeltme kullanır.
-          </>,
-          <>
-            <b>Foton açlığı:</b> çok az fotonun ulaştığı ışınlarda (omuz, metal) −ln(I/I₀) çok gürültülüdür ve I sıfıra yaklaştıkça tanımsızlaşır. Sayım tabanı ve uyarlamalı (kanal × görünüm) yumuşatma bu ışınları komşularıyla ortalar;
-            ince çizgi artefaktlarını azaltır ama sapmayı tamamen gideremez.
-          </>,
-          <>
-            Gerçek tarayıcılardaki diğer düzeltmeler (burada basitleştirildi ya da kısmen modellendi): hava kalibrasyonu, dedektör kazanç/ofset (karanlık akım) düzeltmesi, sintilatör ard ışıması (afterglow), saçılma tahmini ve
-            çıkarımı, odak noktası kayması ve kanal doğrusallığı düzeltmeleri.
-          </>,
-        ]}
-      />
+      <Notes>
+        <Points
+          items={[
+            <>
+              <b>Log dönüşümü</b> Beer–Lambert yasasını doğrusallaştırır: ışın boyunca zayıflatmalar toplanabilir hâle gelir.
+            </>,
+            <>
+              <b>Işın sertleşmesi:</b> düşük enerjiler önce soğurulur → ortalama enerji derinlikle artar → etkin μ azalır → p kalınlıkla doğrusal artmaz.
+            </>,
+            <>
+              <b>Su BHC'si</b> her papyon konumu (kanal grubu) için ayrı kalibre edilir: papyon filtresi kenar kanallarda spektrumu zaten sertleştirdiğinden tek bir eğri kullanılsaydı kanallar arası tutarsızlık <b>halka artefaktlarına</b> yol
+              açardı.
+            </>,
+            <>
+              <b>Kemik ve iyot</b> sudan daha fazla sertleştirir; su eğrisi bunu tam düzeltemez → yoğun yapılar arasında koyu bantlar, kontrastlı damar yakınında çizgiler. Gerçek sistemler ikinci geçişli (görüntü tabanlı) düzeltme kullanır.
+            </>,
+            <>
+              <b>Foton açlığı:</b> çok az fotonun ulaştığı ışınlarda (omuz, metal) −ln(I/I₀) çok gürültülüdür ve I sıfıra yaklaştıkça tanımsızlaşır. Sayım tabanı ve uyarlamalı (kanal × görünüm) yumuşatma bu ışınları komşularıyla ortalar;
+              ince çizgi artefaktlarını azaltır ama sapmayı tamamen gideremez.
+            </>,
+            <>
+              Gerçek tarayıcılardaki diğer düzeltmeler (burada basitleştirildi ya da kısmen modellendi): hava kalibrasyonu, dedektör kazanç/ofset (karanlık akım) düzeltmesi, sintilatör ard ışıması (afterglow), saçılma tahmini ve
+              çıkarımı, odak noktası kayması ve kanal doğrusallığı düzeltmeleri.
+            </>,
+          ]}
+        />
+        <Explain title="Ölçülen sayımdan çizgi integraline">
+          <p>
+            Dedektör, her ışın için kaç fotonun ulaştığını (I) ölçer. Rekonstrüksiyon ise ışın boyunca zayıflatma katsayılarının <b>toplamını</b> (çizgi integralini) ister. Beer–Lambert yasasına göre I = I₀·exp(−∫μ dl) olduğundan, ölçümün
+            zayıflatmasız referansa (I₀) oranının negatif logaritması bu toplamı verir. I₀, hasta yokken yapılan <b>hava kalibrasyonundan</b> ve tüp çıkışındaki anlık dalgalanmaları izleyen <b>referans dedektörlerden</b> gelir; papyon filtresi
+            nedeniyle her kanal için farklıdır.
+          </p>
+        </Explain>
+        <Formula note="I₀: hava kalibrasyonu × referans dedektör; p boyutsuzdur (μ [cm⁻¹] × uzunluk [cm]).">p = −ln(I / I₀) = ∫ μ(x, y) dl</Formula>
+        <Formula note="f_BHC: her papyon (bowtie) konumu için su fantomuyla kalibre edilmiş eğri – polikromatik ölçümü, E_ref'teki ideal monokromatik değere taşır.">
+          p_düz = f_BHC(p) ≈ μ_su(E_ref) · L_su
+        </Formula>
+        <Explain title="Neden logaritma?">
+          <p>
+            Sayımlar çarpımsal olarak azalır (her doku katmanı ışını bir oranla zayıflatır). Logaritma bu çarpımı <b>toplama</b> çevirir: p, ışın boyunca geçilen tüm piksellerin μ değerlerinin toplamıdır. Filtreli geri izdüşüm ve iteratif
+            yöntemler bu doğrusal ilişkiye (p = A·μ) dayanır; log almadan rekonstrüksiyon yapılamaz.
+          </p>
+          <p>
+            Bu simülasyonda doğrusallık yalnızca tek enerjide tam geçerlidir. Gerçek tüp ise geniş bir spektrum (ör. 120 kVp'de ~30–120 keV) üretir. Düşük enerjili fotonlar daha kolay soğurulduğundan ışın derinlere ilerledikçe sertleşir ve
+            ölçülen p, ideal değerin altında kalır. Düzeltilmezse görüntünün ortası dış kısmından koyu görünür (<b>kupa/çanak artefaktı</b>, “cupping”).
+          </p>
+        </Explain>
+      </Notes>
     </>
   );
 }

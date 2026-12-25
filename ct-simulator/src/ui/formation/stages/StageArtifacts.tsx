@@ -162,19 +162,6 @@ export function StageArtifacts() {
 
   return (
     <>
-      <Explain title="Artefakt nedir?">
-        <p>
-          <b>Artefakt</b>, görüntü ile gerçek nesne arasındaki <b>sistematik</b> (tekrarlanabilir, yapıya veya geometriye bağlı) farktır; rastgele kuantum gürültüsünden ayrıdır.
-          Her artefakt görüntü zincirinin bir halkasında doğar: tüp (spektrum), hasta (zayıflatma, saçılma, hareket), dedektör (foton sayımı, kanal kazancı), ön işleme
-          (log, kalibrasyon), örnekleme (görünüm sayısı, tarama alanı, kesit kalınlığı) veya rekonstrüksiyon.
-        </p>
-        <p>
-          Aşağıdaki her örnek, ana simülatörle <b>aynı fizik motoruyla</b> ayrı ayrı hesaplanır: <b style={{ color: 'var(--ok)' }}>A</b> = ideal / referans,{' '}
-          <b style={{ color: '#f08a5d' }}>B</b> = neden mevcut, <b style={{ color: '#6fa8ee' }}>C</b> = bir düzeltme yöntemi. Eğitim amaçlı basitleştirilmiş bir simülasyondur
-          (paralel ışın geometrisi, tek kesit); büyüklükler gerçek tarayıcılardan farklı olabilir ama mekanizmalar aynıdır.
-        </p>
-      </Explain>
-
       <div className="fxa-chooser" role="tablist" aria-label="Artefakt seçimi">
         {ARTIFACTS.map((a) => {
           const s = atlasState[a.id];
@@ -207,6 +194,19 @@ export function StageArtifacts() {
         </div>
       )}
       {has && <EntryBody key={entry.id} entry={entry} res={formationData.atlas.get(entry.id)!} st={st} />}
+
+      <Explain title="Artefakt nedir?">
+        <p>
+          <b>Artefakt</b>, görüntü ile gerçek nesne arasındaki <b>sistematik</b> (tekrarlanabilir, yapıya veya geometriye bağlı) farktır; rastgele kuantum gürültüsünden ayrıdır.
+          Her artefakt görüntü zincirinin bir halkasında doğar: tüp (spektrum), hasta (zayıflatma, saçılma, hareket), dedektör (foton sayımı, kanal kazancı), ön işleme
+          (log, kalibrasyon), örnekleme (görünüm sayısı, tarama alanı, kesit kalınlığı) veya rekonstrüksiyon.
+        </p>
+        <p>
+          Atlastaki her örnek, ana simülatörle <b>aynı fizik motoruyla</b> ayrı ayrı hesaplanır: <b style={{ color: 'var(--ok)' }}>A</b> = ideal / referans,{' '}
+          <b style={{ color: '#f08a5d' }}>B</b> = neden mevcut, <b style={{ color: '#6fa8ee' }}>C</b> = bir düzeltme yöntemi. Eğitim amaçlı basitleştirilmiş bir simülasyondur
+          (paralel ışın geometrisi, tek kesit); büyüklükler gerçek tarayıcılardan farklı olabilir ama mekanizmalar aynıdır.
+        </p>
+      </Explain>
     </>
   );
 }

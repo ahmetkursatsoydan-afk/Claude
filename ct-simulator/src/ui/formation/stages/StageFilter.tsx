@@ -8,7 +8,7 @@ import { useApp } from '../../../state/store';
 import { KERNELS, kernelWindow, type KernelId } from '../../../physics/kernels';
 import { LineChart, type ChartSeries } from '../../physics/LineChart';
 import { Slider } from '../../controls';
-import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, SERIES, autoWindow, sinoRow, toPts, binToMm } from '../common';
+import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, SERIES, autoWindow, sinoRow, toPts, binToMm, Notes } from '../common';
 
 const KIDS: KernelId[] = ['soft', 'lung', 'bone'];
 const KCOL: Record<KernelId, string> = { soft: SERIES[2], lung: SERIES[3], bone: SERIES[1] };
@@ -94,26 +94,6 @@ export function StageFilter() {
 
   return (
     <>
-      <Explain title="Neden filtre? Basit geri izdüşümün bulanıklığını geri almak">
-        <p>
-          Önceki aşamada (filtresiz geri izdüşüm) her projeksiyonu geldiği yön boyunca görüntüye “sürdük”. Bu işlem merkezdeki düşük
-          frekansları fazla, ince ayrıntıları (yüksek frekansları) az ağırlıklandırır: sonuç, her noktanın etrafına 1/r biçimli bir hale
-          yayılmış bulanık bir görüntüdür (frekans uzayında 1/|f| ağırlık). Geri izdüşümden <b>önce</b> her projeksiyon |f| ile çarpılırsa
-          (rampa filtresi) bu fazla ağırlık tam olarak dengelenir.
-        </p>
-        <p>
-          Saf rampa, gürültünün yoğun olduğu yüksek frekansları da en çok yükseltir. Bu yüzden rampa bir <b>apodizasyon penceresi</b> W(f)
-          ile çarpılır – klinikte “kernel” ya da “filtre” denen şey budur. Yumuşak doku kernelinde W yüksek frekansları bastırır (daha
-          düzgün, az gürültülü görüntü); kemik/akciğer kernelleri ise orta-yüksek frekansları bir miktar <i>yükseltir</i> (keskin kenar,
-          fazla gürültü). Kernel seçimi, rekonstrüksiyonda uzaysal çözünürlük ile gürültü arasındaki temel ayar düğmesidir (bkz. Fizik &amp;
-          Veri: MTF ve NPS).
-        </p>
-      </Explain>
-
-      <Formula note="P_θ(f): θ açısındaki projeksiyonun 1B Fourier dönüşümü; |f|: rampa; W(f): kernel penceresi; Q_θ: filtrelenmiş projeksiyon. Uzaysal tanımda: q_θ(s) = p_θ(s) ∗ h(s).">
-        Q<sub>θ</sub>(f) = P<sub>θ</sub>(f) · |f| · W(f)
-      </Formula>
-
       <div className="fx-stats">
         <StatChip label="Dedektör Nyquist f_N" value={`${freq.fN.toFixed(2)} lp/cm`} />
         <StatChip label="Kanal aralığı ds" value={`${ds.toFixed(2)} mm`} />
@@ -246,17 +226,37 @@ export function StageFilter() {
         </div>
       </Figure>
 
-      <Points
-        items={[
-          <>Üst çubuktan <b>kernel</b>’i değiştirin (yeniden hesaplanır): q profilindeki kenar aşmaları ve sinogramdaki ince “karıncalanma” kemik kernelinde belirgin şekilde artar.</>,
-          <>
-            Gürültü, |f|·W(f) eğrisinin altındaki alanla (özellikle yüksek frekans kısmıyla) büyür. Yukarıdaki “göreli gürültü” değerleri, 2B
-            gürültü varyansı ∝ ∫ f²·W²(f) df yaklaşımıyla yumuşak doku kerneline göre kabaca hesaplanmış oranlardır (sistem MTF’i ihmal).
-          </>,
-          <>Yumuşak doku kerneli Nyquist’e varmadan yüksek frekansları kısar → düzgün görüntü, biraz bulanık kenar. Kemik kerneli rampanın bile üstüne çıkar → kenar vurgusu (“halo”) ve daha fazla gürültü.</>,
-          <>Bu basitleştirilmiş eğitim simülasyonunda kernel pencereleri satıcıdan bağımsız, temsilî eğrilerdir; gerçek cihazlarda adlar ve biçimler farklıdır.</>,
-        ]}
-      />
+      <Notes>
+        <Points
+          items={[
+            <>Üst çubuktan <b>kernel</b>’i değiştirin (yeniden hesaplanır): q profilindeki kenar aşmaları ve sinogramdaki ince “karıncalanma” kemik kernelinde belirgin şekilde artar.</>,
+            <>
+              Gürültü, |f|·W(f) eğrisinin altındaki alanla (özellikle yüksek frekans kısmıyla) büyür. Yukarıdaki “göreli gürültü” değerleri, 2B
+              gürültü varyansı ∝ ∫ f²·W²(f) df yaklaşımıyla yumuşak doku kerneline göre kabaca hesaplanmış oranlardır (sistem MTF’i ihmal).
+            </>,
+            <>Yumuşak doku kerneli Nyquist’e varmadan yüksek frekansları kısar → düzgün görüntü, biraz bulanık kenar. Kemik kerneli rampanın bile üstüne çıkar → kenar vurgusu (“halo”) ve daha fazla gürültü.</>,
+            <>Bu basitleştirilmiş eğitim simülasyonunda kernel pencereleri satıcıdan bağımsız, temsilî eğrilerdir; gerçek cihazlarda adlar ve biçimler farklıdır.</>,
+          ]}
+        />
+        <Explain title="Neden filtre? Basit geri izdüşümün bulanıklığını geri almak">
+          <p>
+            Önceki aşamada (filtresiz geri izdüşüm) her projeksiyonu geldiği yön boyunca görüntüye “sürdük”. Bu işlem merkezdeki düşük
+            frekansları fazla, ince ayrıntıları (yüksek frekansları) az ağırlıklandırır: sonuç, her noktanın etrafına 1/r biçimli bir hale
+            yayılmış bulanık bir görüntüdür (frekans uzayında 1/|f| ağırlık). Geri izdüşümden <b>önce</b> her projeksiyon |f| ile çarpılırsa
+            (rampa filtresi) bu fazla ağırlık tam olarak dengelenir.
+          </p>
+          <p>
+            Saf rampa, gürültünün yoğun olduğu yüksek frekansları da en çok yükseltir. Bu yüzden rampa bir <b>apodizasyon penceresi</b> W(f)
+            ile çarpılır – klinikte “kernel” ya da “filtre” denen şey budur. Yumuşak doku kernelinde W yüksek frekansları bastırır (daha
+            düzgün, az gürültülü görüntü); kemik/akciğer kernelleri ise orta-yüksek frekansları bir miktar <i>yükseltir</i> (keskin kenar,
+            fazla gürültü). Kernel seçimi, rekonstrüksiyonda uzaysal çözünürlük ile gürültü arasındaki temel ayar düğmesidir (bkz. Fizik &amp;
+            Veri: MTF ve NPS).
+          </p>
+        </Explain>
+        <Formula note="P_θ(f): θ açısındaki projeksiyonun 1B Fourier dönüşümü; |f|: rampa; W(f): kernel penceresi; Q_θ: filtrelenmiş projeksiyon. Uzaysal tanımda: q_θ(s) = p_θ(s) ∗ h(s).">
+          Q<sub>θ</sub>(f) = P<sub>θ</sub>(f) · |f| · W(f)
+        </Formula>
+      </Notes>
     </>
   );
 }

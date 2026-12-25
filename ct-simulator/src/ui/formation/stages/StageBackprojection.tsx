@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { LineChart } from '../../physics/LineChart';
 import { Slider, Toggle } from '../../controls';
-import { useFormation, NeedData, ImageView, Explain, Points, Formula, Figure, StatChip, StepPlayer, autoWindow, imageRow, pixToMm, SERIES } from '../common';
+import { useFormation, NeedData, ImageView, Explain, Points, Formula, Figure, StatChip, StepPlayer, autoWindow, imageRow, pixToMm, SERIES, Notes } from '../common';
 
 /** Dizinin min–maks ile [0,1]'e ölçeklenmiş noktaları. */
 function normPts(a: ArrayLike<number>, x: (i: number) => number): [number, number][] {
@@ -121,17 +121,8 @@ export function StageBackprojection() {
 
   return (
     <>
-      <Explain title="Fikir: ölçümü geldiği ışın boyunca geri yaymak">
-        <p>
-          Her projeksiyon değeri p(θ, s) yalnızca bir ışın boyunca toplam zayıflatmayı söyler; bu toplamın ışının hangi noktasından geldiğini bilmeyiz. En basit tahmin, değeri o ışının geçtiği <b>tüm piksellere eşit olarak</b>{' '}
-          “sıvamaktır” (geri izdüşüm). Tüm açılar için bu yapılıp toplandığında, gerçekten yoğun olan noktalar pek çok açıdan katkı aldığı için belirginleşir; ancak her katkı ışının tamamına yayıldığından görüntü <b>bulanık</b> kalır.
-        </p>
-      </Explain>
-      <Formula note="Görünüm başına ortalama (π/k ağırlığı); filtre yok. (x, y) noktası her açıda s = x cosθ + y sinθ konumundaki ışından değer alır.">
-        b(x, y) = (π/k) · Σ<sub>θ</sub> p(θ, x cosθ + y sinθ)
-      </Formula>
-
       <StepPlayer count={n} index={i} onChange={setIdx} label={`${k} görünüm (Δθ = ${(180 / k).toFixed(k >= 60 ? 2 : 1)}°)`} fps={1.5} />
+
       <div className="fx-ctrl">
         <Toggle value={finalWin} onChange={setFinalWin} label="Son karenin (tüm görünümler) penceresini kullan" />
         <Toggle value={showRays} onChange={setShowRays} label="Işın yönlerini göster (k ≤ 16)" />
@@ -177,7 +168,9 @@ export function StageBackprojection() {
           <Slider value={j} min={0} max={m - 1} step={1} onChange={(x) => setRow(Math.round(x))} />
         </div>
       </div>
+
       <LineChart series={prof} xLabel="x (mm, izomerkezden)" yLabel="Normalize değer (min–maks → 0–1)" yMin={-0.05} yMax={1.05} fmtY={(v) => v.toFixed(1)} height={250} />
+
       <div className="fx-cap">
         Her eğri kendi satırındaki minimum ve maksimuma göre 0–1 aralığına ölçeklenmiştir (birimleri farklı olduğu için yalnızca şekil karşılaştırılır). Filtresiz geri izdüşümde keskin kenarlar yuvarlanır, nesne dışına doğru uzanan
         “etek” (hale) oluşur ve küçük yapılar kaybolur. Kesikli yeşil eğri, rampa filtresi eklenince (FBP) kenarların geri geldiğini gösterir.
@@ -214,21 +207,32 @@ export function StageBackprojection() {
         </div>
       </Figure>
 
-      <Points
-        items={[
-          <>
-            <b>1 görünüm:</b> görüntü tek yönde uzanan şeritlerden oluşur – nesnenin o açıdan “gölgesi” ışın boyunca uzatılmıştır.
-          </>,
-          <>
-            <b>2–8 görünüm:</b> şeritler kesişir; yoğun yapılardan çıkan <b>yıldız</b> deseni görülür. Nesnenin konumu belirmeye başlar ama şekli belirsizdir.
-          </>,
-          <>
-            <b>Tüm görünümler:</b> nesne eksiksiz ama belirgin şekilde bulanıktır; nesne dışında yavaşça azalan bir hale vardır, kontrast azalır.
-          </>,
-          <>Keskin kenarlar ve küçük detaylar (yüksek frekanslar) kaybolur; görünüm sayısı artırmak bunu düzeltmez – eksik olan örnekleme değil, frekans ağırlıklandırmasıdır.</>,
-          <>Gerçek tarayıcılar filtresiz geri izdüşüm görüntüsü üretmez; bu aşama, filtrelemenin neden gerekli olduğunu göstermek için ayrıca hesaplanmıştır (basitleştirilmiş eğitim simülasyonu, paralel ışın geometrisi).</>,
-        ]}
-      />
+      <Notes>
+        <Points
+          items={[
+            <>
+              <b>1 görünüm:</b> görüntü tek yönde uzanan şeritlerden oluşur – nesnenin o açıdan “gölgesi” ışın boyunca uzatılmıştır.
+            </>,
+            <>
+              <b>2–8 görünüm:</b> şeritler kesişir; yoğun yapılardan çıkan <b>yıldız</b> deseni görülür. Nesnenin konumu belirmeye başlar ama şekli belirsizdir.
+            </>,
+            <>
+              <b>Tüm görünümler:</b> nesne eksiksiz ama belirgin şekilde bulanıktır; nesne dışında yavaşça azalan bir hale vardır, kontrast azalır.
+            </>,
+            <>Keskin kenarlar ve küçük detaylar (yüksek frekanslar) kaybolur; görünüm sayısı artırmak bunu düzeltmez – eksik olan örnekleme değil, frekans ağırlıklandırmasıdır.</>,
+            <>Gerçek tarayıcılar filtresiz geri izdüşüm görüntüsü üretmez; bu aşama, filtrelemenin neden gerekli olduğunu göstermek için ayrıca hesaplanmıştır (basitleştirilmiş eğitim simülasyonu, paralel ışın geometrisi).</>,
+          ]}
+        />
+        <Explain title="Fikir: ölçümü geldiği ışın boyunca geri yaymak">
+          <p>
+            Her projeksiyon değeri p(θ, s) yalnızca bir ışın boyunca toplam zayıflatmayı söyler; bu toplamın ışının hangi noktasından geldiğini bilmeyiz. En basit tahmin, değeri o ışının geçtiği <b>tüm piksellere eşit olarak</b>{' '}
+            “sıvamaktır” (geri izdüşüm). Tüm açılar için bu yapılıp toplandığında, gerçekten yoğun olan noktalar pek çok açıdan katkı aldığı için belirginleşir; ancak her katkı ışının tamamına yayıldığından görüntü <b>bulanık</b> kalır.
+          </p>
+        </Explain>
+        <Formula note="Görünüm başına ortalama (π/k ağırlığı); filtre yok. (x, y) noktası her açıda s = x cosθ + y sinθ konumundaki ışından değer alır.">
+          b(x, y) = (π/k) · Σ<sub>θ</sub> p(θ, x cosθ + y sinθ)
+        </Formula>
+      </Notes>
     </>
   );
 }

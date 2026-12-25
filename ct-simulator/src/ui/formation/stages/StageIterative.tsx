@@ -9,7 +9,7 @@ import { runIterative } from '../../../app/formation';
 import type { IterOptions } from '../../../sim/iterative';
 import { LineChart, type ChartSeries } from '../../physics/LineChart';
 import { Seg, Slider, Toggle } from '../../controls';
-import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, StepPlayer, autoWindow, useFormation, wl } from '../common';
+import { Explain, Figure, Formula, ImageView, NeedData, Points, SERIES, StatChip, StepPlayer, autoWindow, useFormation, wl, Notes } from '../common';
 import './StageIterative.css';
 
 /* ------------------------------------------------------------------ */
@@ -266,7 +266,6 @@ export function StageIterative() {
   if (!ir || !iter || !charts || !final) {
     return (
       <>
-        {intro}
         <LoopDiagram sel={loopSel} onSel={setLoopSel} />
         {controls}
         <div className="fx-need">
@@ -281,6 +280,7 @@ export function StageIterative() {
             </>
           )}
         </div>
+        {intro}
       </>
     );
   }
@@ -319,7 +319,6 @@ export function StageIterative() {
 
   return (
     <>
-      {intro}
       <LoopDiagram sel={loopSel} onSel={setLoopSel} />
       {controls}
 
@@ -445,55 +444,57 @@ export function StageIterative() {
         <StatChip label="Hesap süresi" value={`${(ir.ms / 1000).toFixed(1)} s`} />
       </div>
 
-      <Explain title="Amaç fonksiyonu: veriye uy, ama gürültüye uyma">
-        <p>
-          IR, aşağıdaki amaç fonksiyonunu en küçük yapan görüntüyü arar. İlk terim (<b>veri terimi</b>) sanal taramanın ölçüme ne kadar uyduğunu ölçer; her ışının hatası istatistiksel ağırlığı wᵢ ile çarpılır. wᵢ ≈ o ışında algılanan foton sayısı (≈ 1/varyans) olduğundan, az foton almış ve dolayısıyla gürültülü ışınlara (omuzlar, metal, kalın yol) daha az güvenilir: FBP'deki çizgi artefaktları ve gürültü azalır.
-        </p>
-        <p>
-          İkinci terim (<b>düzenlileştirme / ön bilgi</b>, R) “gerçek görüntüler parça parça düzgündür” varsayımını kodlar. Huber cezası komşu farkı δ'dan küçükse karesel (güçlü yumuşatma: gürültü), büyükse doğrusal (zayıf ceza: kenarlar korunur) davranır. β bu ikisi arasındaki dengeyi ayarlar.
-        </p>
-      </Explain>
-      <Formula note="A: sistem matrisi (ileri izdüşüm), y: ölçülen log sinogram, wᵢ: istatistiksel ağırlık, ψ_δ: Huber fonksiyonu, j~k: komşu pikseller.">
-        Φ(x) = ½ Σ<sub>i</sub> w<sub>i</sub> ([Ax]<sub>i</sub> − y<sub>i</sub>)² + β · Σ<sub>j~k</sub> ψ<sub>δ</sub>(x<sub>j</sub> − x<sub>k</sub>)
-      </Formula>
-      <Explain title="Hız, sınırlar ve klinik karşılıkları">
-        <p>
-          <b>Sıralı alt kümeler (OS)</b>: her güncellemede açıların yalnızca bir alt kümesi (burada {M} alt küme, her biri görünümlerin 1/{M}'i) kullanılır; bir tam iterasyon = {M} güncelleme. Bu, yakınsamayı kabaca alt küme sayısı kadar hızlandırır. Güncellemeyi piksel başına adım boyuyla yapan yöntemin adı ayrılabilir karesel vekildir (SQS).
-        </p>
-        <p>
-          <b>Kazanç ve bedel</b>: daha düşük gürültü, aynı görüntü kalitesinde doz azaltmaya izin verir (klinik çalışmalarda sıklıkla %30–60). Ancak yüksek güçte gürültü dokusu “plastik / yağlı boya” görünümü alır, düşük kontrastlı küçük lezyonların saptanabilirliği σ'daki düşüşün düşündürdüğü kadar iyileşmez (gürültü kaba taneli hâle gelir) ve hesaplama süresi FBP'den belirgin olarak uzundur.
-        </p>
-        <p>
-          <b>Klinik aileler</b>: <i>hibrit IR</i> (ör. ASiR, iDose, SAFIRE, AIDR 3D) iterasyonları çoğunlukla sinogram ve/veya görüntü uzayında, tam ileri-geri izdüşüm döngüsü olmadan ya da az sayıda döngüyle yapar ve hızlıdır. <i>Model tabanlı IR</i> (ör. Veo, ADMIRE, FIRST) burada gösterildiği gibi tam sistem modeliyle ileri/geri izdüşüm döngüsü kurar.
-        </p>
-        <p className="sit-honest">
-          Not: Bu gösterim, küçültülmüş bir ızgarada ({m}², {iter.pix.toFixed(2)} mm piksel) tam istatistiksel bir IR'dir (PWLS, OS-SQS, Huber ceza). Eğitim amaçlı basitleştirilmiş bir simülasyondur; ticari algoritmaların ayrıntıları farklıdır. Ana simülatördeki “İteratif (hibrit)” seçeneği ise daha hızlı bir hibrit yaklaşım kullanır.
-        </p>
-      </Explain>
-
-      <Points
-        items={[
-          <>
-            <b>“Boş görüntüden” başlatıp oynatın</b>: önce genel şekil ve kaba yoğunluklar (düşük frekanslar) belirir, kenarlar ve ince ayrıntılar (yüksek frekanslar) çok daha sonra oturur. Bu yavaş yakınsama, klinik IR'nin neden FBP görüntüsüyle başladığını açıklar.
-            {ir.opts.init === 'zero' ? '' : ' (Şu an FBP başlangıcı gösteriliyor.)'}{' '}
-            {ir.opts.init !== 'zero' && (
-              <button className="btn sm" disabled={running} onClick={() => start({ ...draft, init: 'zero' })}>
-                Boş görüntüden hesapla
-              </button>
-            )}
-          </>,
-          <>
-            <b>Artık sinogramı (b) izleyin</b>: başta nesnenin izleri (sinüzoidal yapılar) görülür; tahmin iyileştikçe artık küçülür ve yapısız, rastgele gürültüye dönüşür. Gürültüye tam uymak istenmez – bu yüzden düzenlileştirme vardır.
-          </>,
-          <>
-            <b>İstatistiksel ağırlığı kapatın</b> (ağırlıksız LS): az foton alan ışınlar diğerleriyle eşit güvenildiğinden, foton açlığı çeken bölgelerde (omuz, kalça, metal) daha fazla çizgi ve gürültü görebilirsiniz.
-          </>,
-          <>
-            <b>β'yı artırın</b>: gürültü σ azalır, ama küçük, düşük kontrastlı yapılar bulanıklaşır ve doku “plastik” görünür; β'yı azaltınca görüntü FBP'ye benzer gürültülü hâle döner. δ küçüldükçe kenar koruması daha fazla küçük farka uzanır (daha “lekeli” görünüm).
-          </>,
-          <>Gürültü σ ile RMSE aynı şey değildir: σ yalnızca homojen bölgelerdeki dalgalanmayı, RMSE ise kenar bulanıklığı dahil gerçeğe toplam uzaklığı ölçer. Aşırı düzenlileştirme σ'yı düşürürken RMSE'yi artırabilir.</>,
-        ]}
-      />
+      <Notes>
+        {intro}
+        <Points
+          items={[
+            <>
+              <b>“Boş görüntüden” başlatıp oynatın</b>: önce genel şekil ve kaba yoğunluklar (düşük frekanslar) belirir, kenarlar ve ince ayrıntılar (yüksek frekanslar) çok daha sonra oturur. Bu yavaş yakınsama, klinik IR'nin neden FBP görüntüsüyle başladığını açıklar.
+              {ir.opts.init === 'zero' ? '' : ' (Şu an FBP başlangıcı gösteriliyor.)'}{' '}
+              {ir.opts.init !== 'zero' && (
+                <button className="btn sm" disabled={running} onClick={() => start({ ...draft, init: 'zero' })}>
+                  Boş görüntüden hesapla
+                </button>
+              )}
+            </>,
+            <>
+              <b>Artık sinogramı (b) izleyin</b>: başta nesnenin izleri (sinüzoidal yapılar) görülür; tahmin iyileştikçe artık küçülür ve yapısız, rastgele gürültüye dönüşür. Gürültüye tam uymak istenmez – bu yüzden düzenlileştirme vardır.
+            </>,
+            <>
+              <b>İstatistiksel ağırlığı kapatın</b> (ağırlıksız LS): az foton alan ışınlar diğerleriyle eşit güvenildiğinden, foton açlığı çeken bölgelerde (omuz, kalça, metal) daha fazla çizgi ve gürültü görebilirsiniz.
+            </>,
+            <>
+              <b>β'yı artırın</b>: gürültü σ azalır, ama küçük, düşük kontrastlı yapılar bulanıklaşır ve doku “plastik” görünür; β'yı azaltınca görüntü FBP'ye benzer gürültülü hâle döner. δ küçüldükçe kenar koruması daha fazla küçük farka uzanır (daha “lekeli” görünüm).
+            </>,
+            <>Gürültü σ ile RMSE aynı şey değildir: σ yalnızca homojen bölgelerdeki dalgalanmayı, RMSE ise kenar bulanıklığı dahil gerçeğe toplam uzaklığı ölçer. Aşırı düzenlileştirme σ'yı düşürürken RMSE'yi artırabilir.</>,
+          ]}
+        />
+        <Explain title="Amaç fonksiyonu: veriye uy, ama gürültüye uyma">
+          <p>
+            IR, formüldeki amaç fonksiyonunu en küçük yapan görüntüyü arar. İlk terim (<b>veri terimi</b>) sanal taramanın ölçüme ne kadar uyduğunu ölçer; her ışının hatası istatistiksel ağırlığı wᵢ ile çarpılır. wᵢ ≈ o ışında algılanan foton sayısı (≈ 1/varyans) olduğundan, az foton almış ve dolayısıyla gürültülü ışınlara (omuzlar, metal, kalın yol) daha az güvenilir: FBP'deki çizgi artefaktları ve gürültü azalır.
+          </p>
+          <p>
+            İkinci terim (<b>düzenlileştirme / ön bilgi</b>, R) “gerçek görüntüler parça parça düzgündür” varsayımını kodlar. Huber cezası komşu farkı δ'dan küçükse karesel (güçlü yumuşatma: gürültü), büyükse doğrusal (zayıf ceza: kenarlar korunur) davranır. β bu ikisi arasındaki dengeyi ayarlar.
+          </p>
+        </Explain>
+        <Formula note="A: sistem matrisi (ileri izdüşüm), y: ölçülen log sinogram, wᵢ: istatistiksel ağırlık, ψ_δ: Huber fonksiyonu, j~k: komşu pikseller.">
+          Φ(x) = ½ Σ<sub>i</sub> w<sub>i</sub> ([Ax]<sub>i</sub> − y<sub>i</sub>)² + β · Σ<sub>j~k</sub> ψ<sub>δ</sub>(x<sub>j</sub> − x<sub>k</sub>)
+        </Formula>
+        <Explain title="Hız, sınırlar ve klinik karşılıkları">
+          <p>
+            <b>Sıralı alt kümeler (OS)</b>: her güncellemede açıların yalnızca bir alt kümesi (burada {M} alt küme, her biri görünümlerin 1/{M}'i) kullanılır; bir tam iterasyon = {M} güncelleme. Bu, yakınsamayı kabaca alt küme sayısı kadar hızlandırır. Güncellemeyi piksel başına adım boyuyla yapan yöntemin adı ayrılabilir karesel vekildir (SQS).
+          </p>
+          <p>
+            <b>Kazanç ve bedel</b>: daha düşük gürültü, aynı görüntü kalitesinde doz azaltmaya izin verir (klinik çalışmalarda sıklıkla %30–60). Ancak yüksek güçte gürültü dokusu “plastik / yağlı boya” görünümü alır, düşük kontrastlı küçük lezyonların saptanabilirliği σ'daki düşüşün düşündürdüğü kadar iyileşmez (gürültü kaba taneli hâle gelir) ve hesaplama süresi FBP'den belirgin olarak uzundur.
+          </p>
+          <p>
+            <b>Klinik aileler</b>: <i>hibrit IR</i> (ör. ASiR, iDose, SAFIRE, AIDR 3D) iterasyonları çoğunlukla sinogram ve/veya görüntü uzayında, tam ileri-geri izdüşüm döngüsü olmadan ya da az sayıda döngüyle yapar ve hızlıdır. <i>Model tabanlı IR</i> (ör. Veo, ADMIRE, FIRST) burada gösterildiği gibi tam sistem modeliyle ileri/geri izdüşüm döngüsü kurar.
+          </p>
+          <p className="sit-honest">
+            Not: Bu gösterim, küçültülmüş bir ızgarada ({m}², {iter.pix.toFixed(2)} mm piksel) tam istatistiksel bir IR'dir (PWLS, OS-SQS, Huber ceza). Eğitim amaçlı basitleştirilmiş bir simülasyondur; ticari algoritmaların ayrıntıları farklıdır. Ana simülatördeki “İteratif (hibrit)” seçeneği ise daha hızlı bir hibrit yaklaşım kullanır.
+          </p>
+        </Explain>
+      </Notes>
     </>
   );
 }

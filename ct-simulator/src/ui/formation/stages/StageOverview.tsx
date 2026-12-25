@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { useApp } from '../../../state/store';
 import type { ChainStep } from '../../../app/artifactAtlas';
-import { useFormation, ImageView, Explain, Points, Formula, PipelineMap, NeedData, StatChip, wl } from '../common';
+import { useFormation, ImageView, Explain, Points, Formula, PipelineMap, NeedData, StatChip, wl, Notes } from '../common';
 import './StageOverview.css';
 
 /** Aşamaya git (FormationView'deki STAGES sırası; döngüsel içe aktarmayı önlemek için sabit indeks). */
@@ -70,23 +70,8 @@ export function StageOverview() {
 
   return (
     <>
-      <Explain title="BT ne ölçer, ne hesaplar?">
-        <p>
-          Bilgisayarlı tomografi (BT) vücudun içini doğrudan “fotoğraflamaz”. Tüp ve dedektör hastanın etrafında dönerken, vücuttan geçen
-          <b> çok sayıda ışın çizgisi</b> boyunca X-ışınının ne kadar zayıfladığı <b>yüzlerce farklı açıdan</b> ölçülür. Her ölçüm, o çizgi
-          üzerindeki zayıflatma katsayılarının toplamıdır (çizgi integrali).
-        </p>
-        <p>
-          Bilgisayar bu çizgi toplamlarından geriye doğru giderek kesitteki her noktanın <b>lineer zayıflatma katsayısını μ(x, y)</b> hesaplar
-          (rekonstrüksiyon) ve sonucu suya göre ölçeklenmiş <b>Hounsfield birimi (HU)</b> olarak gri tonlarla gösterir.
-        </p>
-      </Explain>
-
-      <Formula note="Her dedektör okuması = bir ışın çizgisi L boyunca μ'nün toplamı. Rekonstrüksiyon, tüm çizgi toplamlarından μ(x, y)'yi geri hesaplar.">
-        I = I₀ · e<sup>−∫<sub>L</sub> μ(x, y) dl</sup> &nbsp;⇒&nbsp; p<sub>L</sub> = −ln(I / I₀) = ∫<sub>L</sub> μ dl &nbsp;⇒&nbsp; μ(x, y) &nbsp;⇒&nbsp; HU
-      </Formula>
-
       <h4 className="fxov-sec">Bu kesit için gerçek ara veriler (tıklayın → ilgili aşama)</h4>
+
       {!main ? (
         <NeedData status={status} />
       ) : (
@@ -121,6 +106,7 @@ export function StageOverview() {
       )}
 
       <h4 className="fxov-sec">Görüntü zinciri (bir halkaya tıklayın)</h4>
+
       <PipelineMap onPick={(s) => goStage(CHAIN_TO_STAGE[s])} />
 
       <div className="fxov-hl">
@@ -147,6 +133,7 @@ export function StageOverview() {
       </div>
 
       <h4 className="fxov-sec">Tüm aşamalar</h4>
+
       <div className="fxov-list">
         {STAGE_LIST.map((s, i) => (
           <button key={i} className={'fxov-item' + (s.star ? ' star' : '')} onClick={() => goStage(i)}>
@@ -157,15 +144,31 @@ export function StageOverview() {
         ))}
       </div>
 
-      <Points
-        title="Nasıl kullanılır?"
-        items={[
-          <>Üst çubuktan kaynak bölgeyi, kVp, etkin mAs, kernel ve kesit kalınlığını değiştirin; tüm aşamalar yeniden hesaplanır.</>,
-          <>Her aşama, ana simülatördeki tarama zinciriyle aynı fizik modelini (spektrum, Beer–Lambert, Poisson gürültüsü, sertleşme düzeltmesi, FBP) kullanan gerçek ara verileri gösterir.</>,
-          <>Soldaki listeden veya alttaki ileri/geri düğmeleriyle aşamalar arasında gezinin; görüntülerin üzerine gelerek değer okuyabilirsiniz.</>,
-          <>Bu, sentetik bir eğitim fantomuyla yapılan basitleştirilmiş bir simülasyondur (tek kesit, 2B paralel ışın geometrisi); klinik veri veya klinik tanı amacı yoktur.</>,
-        ]}
-      />
+      <Notes>
+        <Points
+          title="Nasıl kullanılır?"
+          items={[
+            <>Üst çubuktan kaynak bölgeyi, kVp, etkin mAs, kernel ve kesit kalınlığını değiştirin; tüm aşamalar yeniden hesaplanır.</>,
+            <>Her aşama, ana simülatördeki tarama zinciriyle aynı fizik modelini (spektrum, Beer–Lambert, Poisson gürültüsü, sertleşme düzeltmesi, FBP) kullanan gerçek ara verileri gösterir.</>,
+            <>Aşama listesinden veya ileri/geri düğmeleriyle aşamalar arasında gezinin; görüntülerin üzerine gelerek değer okuyabilirsiniz.</>,
+            <>Bu, sentetik bir eğitim fantomuyla yapılan basitleştirilmiş bir simülasyondur (tek kesit, 2B paralel ışın geometrisi); klinik veri veya klinik tanı amacı yoktur.</>,
+          ]}
+        />
+        <Explain title="BT ne ölçer, ne hesaplar?">
+          <p>
+            Bilgisayarlı tomografi (BT) vücudun içini doğrudan “fotoğraflamaz”. Tüp ve dedektör hastanın etrafında dönerken, vücuttan geçen
+            <b> çok sayıda ışın çizgisi</b> boyunca X-ışınının ne kadar zayıfladığı <b>yüzlerce farklı açıdan</b> ölçülür. Her ölçüm, o çizgi
+            üzerindeki zayıflatma katsayılarının toplamıdır (çizgi integrali).
+          </p>
+          <p>
+            Bilgisayar bu çizgi toplamlarından geriye doğru giderek kesitteki her noktanın <b>lineer zayıflatma katsayısını μ(x, y)</b> hesaplar
+            (rekonstrüksiyon) ve sonucu suya göre ölçeklenmiş <b>Hounsfield birimi (HU)</b> olarak gri tonlarla gösterir.
+          </p>
+        </Explain>
+        <Formula note="Her dedektör okuması = bir ışın çizgisi L boyunca μ'nün toplamı. Rekonstrüksiyon, tüm çizgi toplamlarından μ(x, y)'yi geri hesaplar.">
+          I = I₀ · e<sup>−∫<sub>L</sub> μ(x, y) dl</sup> &nbsp;⇒&nbsp; p<sub>L</sub> = −ln(I / I₀) = ∫<sub>L</sub> μ dl &nbsp;⇒&nbsp; μ(x, y) &nbsp;⇒&nbsp; HU
+        </Formula>
+      </Notes>
     </>
   );
 }

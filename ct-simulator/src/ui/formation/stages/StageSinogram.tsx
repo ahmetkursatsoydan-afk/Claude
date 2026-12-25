@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Seg } from '../../controls';
-import { useFormation, ImageView, Explain, Points, Formula, Figure, StatChip, NeedData, autoWindow, wl, binToMm, pixToMm, ColorBar } from '../common';
+import { useFormation, ImageView, Explain, Points, Formula, Figure, StatChip, NeedData, autoWindow, wl, binToMm, pixToMm, ColorBar, Notes } from '../common';
 
 type Mode = 'mono' | 'poly' | 'meas';
 
@@ -158,17 +158,6 @@ export function StageSinogram() {
 
   return (
     <>
-      <Explain title="Projeksiyonları üst üste dizmek">
-        <p>
-          Önceki aşamada tek bir açıdan alınan projeksiyonu (bir dedektör satırı boyunca çizgi integralleri p(s)) gördük. Gantri dönerken her açıda (θ) bir projeksiyon daha
-          kaydedilir. Bu projeksiyonları alt alta dizdiğimizde oluşan 2B veri tablosuna <b>sinogram</b> denir: her satır bir görünüm (θ), her sütun bir dedektör kanalı (s).
-        </p>
-        <p>
-          Nesnedeki tek bir nokta, gantri dönerken dedektör üzerinde ileri-geri gider ve sinogramda bir <b>sinüs eğrisi</b> çizer: s(θ) = x·cosθ + y·sinθ = r·cos(θ − φ). Eğrinin{' '}
-          <b>genliği</b> noktanın izomerkeze uzaklığı (r), <b>fazı</b> ise noktanın açısıdır (φ) – adı buradan gelir. İzomerkezdeki bir nokta (r = 0) dikey düz bir çizgi verir.
-        </p>
-      </Explain>
-
       <div className="fx-ctrl">
         <span className="lab">Gösterilen sinogram</span>
         <Seg value={mode} options={MODES} onChange={setMode} />
@@ -237,55 +226,67 @@ export function StageSinogram() {
           <StatChip label="Işın" value="sinogramın üzerinde gezinin" />
         )}
       </div>
+
       <ColorBar cmap="gray" lo={win.lo} hi={win.hi} unit="p (boyutsuz)" />
 
-      <Formula note="Radon dönüşümü: nesne μ(x, y) → sinogram p(θ, s). δ: yalnızca ışın doğrusu üzerindeki noktaları seçer. Rekonstrüksiyon = bu dönüşümün tersini almak.">
-        p(θ, s) = ∬ μ(x, y) · δ(x·cosθ + y·sinθ − s) dx dy &nbsp;;&nbsp; nokta (r, φ) → s(θ) = r·cos(θ − φ)
-      </Formula>
-
-      <Explain title="Neden 180° yeterli?">
-        <p>
-          Bu gezginde veriler paralel ışın geometrisine yeniden gruplanmıştır (gerçek tarayıcılar yelpaze (fan) ışınıyla ölçer; “rebinning” ile paralele çevrilir). Paralel
-          geometride θ ve θ + 180° açılarındaki görünümler aynı doğruları ters yönden ölçer: p(θ + 180°, s) = p(θ, −s). Dolayısıyla 0–180° arası tüm doğruları bir kez kapsar; sinogramın
-          alt satırı, üst satırın soldan sağa aynalanmış hâlidir. (Yelpaze ışınında tam veri için 180° + yelpaze açısı gerekir.)
-        </p>
-        <p>
-          Rekonstrüksiyon problemi: elimizde yalnızca bu sinogram var; ondan μ(x, y) haritasını geri bulmak (Radon dönüşümünü tersine çevirmek) gerekir. Sonraki aşamalar bunun önce
-          sayım/gürültü, sonra ön işleme ve geri izdüşüm adımlarını gösterir.
-          {decim && (
-            <>
-              {' '}
-              Not: görünüm seyreltmesi açık – ölçülen sinogram yalnızca {rgeo.nv} görünüm içerir (ideal/polikromatik: {geo.nv}).
-            </>
-          )}
-        </p>
-      </Explain>
-
-      <Points
-        items={[
-          <>
-            <b>Parlaklık</b> = o ışın boyunca toplam zayıflatma (p = ∫μ dl). Kemik ve kalın vücut kısımlarından geçen ışınlar parlak, yalnız havadan geçenler siyahtır.
-          </>,
-          <>
-            Sinogramdaki <b>parlak bandın genişliği</b>, nesnenin o açıdaki genişliğidir: oval bir gövdede yan (lateral) projeksiyonda bant hem daha dar hem daha parlaktır (ışın daha
-            uzun yol kat eder).
-          </>,
-          <>
-            Her yapı kendi sinüs eğrisini çizer; küçük yoğun noktalar (kemik noktaları, metal) ince parlak sinüsler olarak açıkça seçilir. Anatomik kaynaklarda (ör. üst batın) hasta masası da
-            gövdenin altında ayrı, soluk bir eğri/bant olarak sinograma girer – rekonstrüksiyon için o da “nesnenin” parçasıdır.
-          </>,
-          <>
-            Merkeze yakın bir noktaya tıklayın: eğri neredeyse dikey çizgiye döner. Kenara yakın bir noktada genlik ±r kadar büyür.
-          </>,
-          <>
-            Modları karşılaştırın (aynı pencere): <b>polikromatik</b> sinogram kalın yollarda ideal olandan daha soluktur (ışın sertleşmesi – düşük enerjiler önce emilir, etkin μ
-            düşer); <b>ölçülen</b> sinogram foton gürültüsü taşır ve sertleşme düzeltmesinden geçmiştir.
-          </>,
-        ]}
-      />
       <p className="fx-cap" style={{ textAlign: 'left' }}>
         Basitleştirilmiş eğitim simülasyonudur: tek kesit, paralel geometri, {geo.nv} görünüm / 180°, {nb} kanal × {ds} mm.
       </p>
+
+      <Notes>
+        <Points
+          items={[
+            <>
+              <b>Parlaklık</b> = o ışın boyunca toplam zayıflatma (p = ∫μ dl). Kemik ve kalın vücut kısımlarından geçen ışınlar parlak, yalnız havadan geçenler siyahtır.
+            </>,
+            <>
+              Sinogramdaki <b>parlak bandın genişliği</b>, nesnenin o açıdaki genişliğidir: oval bir gövdede yan (lateral) projeksiyonda bant hem daha dar hem daha parlaktır (ışın daha
+              uzun yol kat eder).
+            </>,
+            <>
+              Her yapı kendi sinüs eğrisini çizer; küçük yoğun noktalar (kemik noktaları, metal) ince parlak sinüsler olarak açıkça seçilir. Anatomik kaynaklarda (ör. üst batın) hasta masası da
+              gövdenin altında ayrı, soluk bir eğri/bant olarak sinograma girer – rekonstrüksiyon için o da “nesnenin” parçasıdır.
+            </>,
+            <>
+              Merkeze yakın bir noktaya tıklayın: eğri neredeyse dikey çizgiye döner. Kenara yakın bir noktada genlik ±r kadar büyür.
+            </>,
+            <>
+              Modları karşılaştırın (aynı pencere): <b>polikromatik</b> sinogram kalın yollarda ideal olandan daha soluktur (ışın sertleşmesi – düşük enerjiler önce emilir, etkin μ
+              düşer); <b>ölçülen</b> sinogram foton gürültüsü taşır ve sertleşme düzeltmesinden geçmiştir.
+            </>,
+          ]}
+        />
+        <Explain title="Projeksiyonları üst üste dizmek">
+          <p>
+            Önceki aşamada tek bir açıdan alınan projeksiyonu (bir dedektör satırı boyunca çizgi integralleri p(s)) gördük. Gantri dönerken her açıda (θ) bir projeksiyon daha
+            kaydedilir. Bu projeksiyonları alt alta dizdiğimizde oluşan 2B veri tablosuna <b>sinogram</b> denir: her satır bir görünüm (θ), her sütun bir dedektör kanalı (s).
+          </p>
+          <p>
+            Nesnedeki tek bir nokta, gantri dönerken dedektör üzerinde ileri-geri gider ve sinogramda bir <b>sinüs eğrisi</b> çizer: s(θ) = x·cosθ + y·sinθ = r·cos(θ − φ). Eğrinin{' '}
+            <b>genliği</b> noktanın izomerkeze uzaklığı (r), <b>fazı</b> ise noktanın açısıdır (φ) – adı buradan gelir. İzomerkezdeki bir nokta (r = 0) dikey düz bir çizgi verir.
+          </p>
+        </Explain>
+        <Formula note="Radon dönüşümü: nesne μ(x, y) → sinogram p(θ, s). δ: yalnızca ışın doğrusu üzerindeki noktaları seçer. Rekonstrüksiyon = bu dönüşümün tersini almak.">
+          p(θ, s) = ∬ μ(x, y) · δ(x·cosθ + y·sinθ − s) dx dy &nbsp;;&nbsp; nokta (r, φ) → s(θ) = r·cos(θ − φ)
+        </Formula>
+        <Explain title="Neden 180° yeterli?">
+          <p>
+            Bu gezginde veriler paralel ışın geometrisine yeniden gruplanmıştır (gerçek tarayıcılar yelpaze (fan) ışınıyla ölçer; “rebinning” ile paralele çevrilir). Paralel
+            geometride θ ve θ + 180° açılarındaki görünümler aynı doğruları ters yönden ölçer: p(θ + 180°, s) = p(θ, −s). Dolayısıyla 0–180° arası tüm doğruları bir kez kapsar; sinogramın
+            alt satırı, üst satırın soldan sağa aynalanmış hâlidir. (Yelpaze ışınında tam veri için 180° + yelpaze açısı gerekir.)
+          </p>
+          <p>
+            Rekonstrüksiyon problemi: elimizde yalnızca bu sinogram var; ondan μ(x, y) haritasını geri bulmak (Radon dönüşümünü tersine çevirmek) gerekir. Sonraki aşamalar bunun önce
+            sayım/gürültü, sonra ön işleme ve geri izdüşüm adımlarını gösterir.
+            {decim && (
+              <>
+                {' '}
+                Not: görünüm seyreltmesi açık – ölçülen sinogram yalnızca {rgeo.nv} görünüm içerir (ideal/polikromatik: {geo.nv}).
+              </>
+            )}
+          </p>
+        </Explain>
+      </Notes>
     </>
   );
 }

@@ -7,7 +7,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useApp } from '../../../state/store';
 import { Seg } from '../../controls';
-import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, StepPlayer, wl, pixToMm } from '../common';
+import { useFormation, NeedData, ImageView, ColorBar, Explain, Points, Formula, Figure, StatChip, StepPlayer, wl, pixToMm, Notes } from '../common';
 
 type Mode = 'even' | 'seq';
 type WinId = 'soft' | 'wide' | 'bone' | 'lung';
@@ -126,30 +126,6 @@ export function StageFbp() {
 
   return (
     <>
-      <Explain title="Filtreli geri izdüşüm: aynı geri izdüşüm, bu kez filtrelenmiş projeksiyonlarla">
-        <p>
-          Geri izdüşüm işlemi, filtresiz aşamadakiyle aynıdır: her açının projeksiyonu, ışın yönü boyunca görüntüye yayılır ve tüm açılar
-          toplanır. Fark, artık yayılan şeyin <b>filtrelenmiş</b> projeksiyon q olmasıdır. q’daki negatif yan loblar, komşu açılardan gelen
-          “hale”yi iptal eder; yeterli sayıda açı toplandığında bulanıklık kaybolur ve keskin, doğru HU değerli bir görüntü kalır.
-        </p>
-        <p>
-          <b>Az sayıda görünüm</b> varsa iptal tamamlanmaz: her açının izi, yoğun cisimlerden yayılan ince <b>çizgiler (streak)</b> olarak
-          görünür – açısal alt örnekleme (aliasing). <b>Açıların yalnızca bir kısmı</b> (ör. ilk 90°) toplanmışsa bazı yönlerden hiç bilgi
-          yoktur: kenarlar eksik yönde bulanık ve çizgili kalır (sınırlı açı). Paralel ışın geometrisinde 0–180° tam veri için yeterlidir
-          (180–360° aynı ışınları ters yönden tekrarlar).
-        </p>
-        <p>
-          FBP hızlıdır ve gürültüsüz, eksiksiz ideal veride matematiksel olarak tamdır. Ancak her ışını eşit ağırlıkla kullanır; foton
-          sayısının az olduğu (gürültülü) ışınları ayırt etmez. Bu yüzden kuantum gürültüsü ve tutarsız veriden doğan çizgiler doğrudan
-          görüntüye taşınır – iteratif rekonstrüksiyon (<StageLink i={11}>aşama 11</StageLink>) bunu istatistiksel bir modelle ele alır; artefaktların kökeni için artefakt
-          atlasına (<StageLink i={12}>aşama 12</StageLink>) bakın.
-        </p>
-      </Explain>
-
-      <Formula note="q_θ = p_θ ∗ h (filtrelenmiş projeksiyon); toplam, eşit aralıklı K açı üzerinden alınır. Simülasyonda paralel ışın geometrisi kullanılır.">
-        μ(x, y) ≈ (π / K) · Σ<sub>k=1…K</sub> q<sub>θk</sub>(x cos θ<sub>k</sub> + y sin θ<sub>k</sub>)
-      </Formula>
-
       <div className="fx-ctrl">
         <Seg
           value={mode}
@@ -242,15 +218,39 @@ export function StageFbp() {
           : 'Değerleri okumak için imleci görüntülerden birinin üzerinde gezdirin.'}
       </div>
 
-      <Points
-        items={[
-          <>Eşit aralıklı modda 1–8 görünümle başlayın: her açının izi tek tek seçilir. Görünüm arttıkça çizgiler incelir ve birbirini iptal eder; ~{Math.min(nvR, 120)} görünümde görüntü neredeyse son hâline ulaşır.</>,
-          <>Ardışık modda ilk adımlarda (≈ 11–45°) görüntü yalnızca bazı yönlerde keskindir; 180°’ye ulaşıldığında eksik yön kalmaz. (Gerçek tarayıcılar yelpaze ışınla 180° + yelpaze açısı kadar veri toplar.)</>,
-          <>Hata haritasında üç bileşen görürsünüz: rastgele gürültü (benekli doku), kalan artefaktlar (çizgiler, sertleşme gölgeleri) ve kenarlarda çözünürlük farkı (bulanıklık nedeniyle kenar boyunca pozitif–negatif çift).</>,
-          <>Bu hata haritası yalnızca simülasyonda mümkündür: gerçek hastada “gerçek” görüntü bilinmez. RMSE, hava dışındaki (gerçek &gt; −500 HU) pikseller üzerinden hesaplanır.</>,
-          <>Kernel’i (üst çubuk) kemik yapın: σ artar, kenar hataları azalır – çözünürlük/gürültü dengesi.</>,
-        ]}
-      />
+      <Notes>
+        <Points
+          items={[
+            <>Eşit aralıklı modda 1–8 görünümle başlayın: her açının izi tek tek seçilir. Görünüm arttıkça çizgiler incelir ve birbirini iptal eder; ~{Math.min(nvR, 120)} görünümde görüntü neredeyse son hâline ulaşır.</>,
+            <>Ardışık modda ilk adımlarda (≈ 11–45°) görüntü yalnızca bazı yönlerde keskindir; 180°’ye ulaşıldığında eksik yön kalmaz. (Gerçek tarayıcılar yelpaze ışınla 180° + yelpaze açısı kadar veri toplar.)</>,
+            <>Hata haritasında üç bileşen görürsünüz: rastgele gürültü (benekli doku), kalan artefaktlar (çizgiler, sertleşme gölgeleri) ve kenarlarda çözünürlük farkı (bulanıklık nedeniyle kenar boyunca pozitif–negatif çift).</>,
+            <>Bu hata haritası yalnızca simülasyonda mümkündür: gerçek hastada “gerçek” görüntü bilinmez. RMSE, hava dışındaki (gerçek &gt; −500 HU) pikseller üzerinden hesaplanır.</>,
+            <>Kernel’i (üst çubuk) kemik yapın: σ artar, kenar hataları azalır – çözünürlük/gürültü dengesi.</>,
+          ]}
+        />
+        <Explain title="Filtreli geri izdüşüm: aynı geri izdüşüm, bu kez filtrelenmiş projeksiyonlarla">
+          <p>
+            Geri izdüşüm işlemi, filtresiz aşamadakiyle aynıdır: her açının projeksiyonu, ışın yönü boyunca görüntüye yayılır ve tüm açılar
+            toplanır. Fark, artık yayılan şeyin <b>filtrelenmiş</b> projeksiyon q olmasıdır. q’daki negatif yan loblar, komşu açılardan gelen
+            “hale”yi iptal eder; yeterli sayıda açı toplandığında bulanıklık kaybolur ve keskin, doğru HU değerli bir görüntü kalır.
+          </p>
+          <p>
+            <b>Az sayıda görünüm</b> varsa iptal tamamlanmaz: her açının izi, yoğun cisimlerden yayılan ince <b>çizgiler (streak)</b> olarak
+            görünür – açısal alt örnekleme (aliasing). <b>Açıların yalnızca bir kısmı</b> (ör. ilk 90°) toplanmışsa bazı yönlerden hiç bilgi
+            yoktur: kenarlar eksik yönde bulanık ve çizgili kalır (sınırlı açı). Paralel ışın geometrisinde 0–180° tam veri için yeterlidir
+            (180–360° aynı ışınları ters yönden tekrarlar).
+          </p>
+          <p>
+            FBP hızlıdır ve gürültüsüz, eksiksiz ideal veride matematiksel olarak tamdır. Ancak her ışını eşit ağırlıkla kullanır; foton
+            sayısının az olduğu (gürültülü) ışınları ayırt etmez. Bu yüzden kuantum gürültüsü ve tutarsız veriden doğan çizgiler doğrudan
+            görüntüye taşınır – iteratif rekonstrüksiyon (<StageLink i={11}>aşama 11</StageLink>) bunu istatistiksel bir modelle ele alır; artefaktların kökeni için artefakt
+            atlasına (<StageLink i={12}>aşama 12</StageLink>) bakın.
+          </p>
+        </Explain>
+        <Formula note="q_θ = p_θ ∗ h (filtrelenmiş projeksiyon); toplam, eşit aralıklı K açı üzerinden alınır. Simülasyonda paralel ışın geometrisi kullanılır.">
+          μ(x, y) ≈ (π / K) · Σ<sub>k=1…K</sub> q<sub>θk</sub>(x cos θ<sub>k</sub> + y sin θ<sub>k</sub>)
+        </Formula>
+      </Notes>
     </>
   );
 }
