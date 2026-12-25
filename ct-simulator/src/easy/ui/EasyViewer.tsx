@@ -109,6 +109,44 @@ export function EasyViewer() {
     }
   }, [D, A, B, kA, kB, k, win, zoom, wipe, pin, metaA?.version, metaB?.version]);
 
+  // yeni karşılaştırma hazır olunca sürgü bir kez kendiliğinden gezer: fark hemen görülür
+  const swept = useRef<string | null>(null);
+  const stopSweep = useRef<() => void>(() => undefined);
+  const readyB = !!B?.slices[k];
+  useEffect(() => {
+    const id = e.what?.seriesId;
+    if (!B || !readyB || !id || swept.current === id) return;
+    swept.current = id;
+    setWipe(0.5);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const path = [[500, 0.5], [1500, 0.07], [3100, 0.93], [4000, 0.5]];
+    const t0 = performance.now();
+    let raf = 0, on = true;
+    const end = () => {
+      on = false;
+      cancelAnimationFrame(raf);
+    };
+    const tick = () => {
+      const t = performance.now() - t0;
+      let i = 0;
+      while (i < path.length - 1 && t > path[i + 1][0]) i++;
+      if (i >= path.length - 1) {
+        on = false;
+        return setWipe(0.5);
+      }
+      const [ta, a] = path[i], [tb, b] = path[i + 1];
+      const f = Math.max(0, Math.min(1, (t - ta) / (tb - ta)));
+      setWipe(a + (b - a) * f * f * (3 - 2 * f));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    stopSweep.current = end;
+    return () => {
+      if (on) setWipe(0.5);
+      end();
+    };
+  }, [B, readyB, e.what?.seriesId]);
+
   // komşu etiketleri önceden hazırla (dokununca beklenmesin)
   useEffect(() => {
     if (!A) return;
@@ -258,7 +296,13 @@ export function EasyViewer() {
             <>
               <span className="cmp a">Senin çekimin</span>
               <span className="cmp b">{R.whatIfs.find((x) => x.id === e.what?.id)?.label}</span>
-              <Wipe v={wipe} set={setWipe} />
+              <Wipe
+                v={wipe}
+                set={(v) => {
+                  stopSweep.current();
+                  setWipe(v);
+                }}
+              />
             </>
           )}
           {hover && !pin && <span className="hov">{friendly(hover, 0).name}</span>}
@@ -381,6 +425,7 @@ function Wipe({ v, set }: { v: number; set: (v: number) => void }) {
       onPointerDown={(e) => {
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
+        set(v);
       }}
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;

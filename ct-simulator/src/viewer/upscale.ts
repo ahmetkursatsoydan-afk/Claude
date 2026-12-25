@@ -35,8 +35,12 @@ export function upscale2<T extends Img>(src: T, w: number, h = w): T {
   return out as T;
 }
 
-/** Büyütülmüş görüntüyü pencere ayarıyla tuvale basar. */
+const painted = new WeakMap<HTMLCanvasElement, { src: Img; ww: number; wl: number }>();
+/** Büyütülmüş görüntüyü pencere ayarıyla tuvale basar; tuvalde zaten aynısı varsa yeniden çizmez. */
 export function paintSlice(src: Img, m: number, ww: number, wl: number, c: HTMLCanvasElement): HTMLCanvasElement {
+  const was = painted.get(c);
+  if (was && was.src === src && was.ww === ww && was.wl === wl) return c;
+  painted.set(c, { src, ww, wl });
   const up = upscale2(src, m), M = 2 * m;
   if (c.width !== M) {
     c.width = M;
