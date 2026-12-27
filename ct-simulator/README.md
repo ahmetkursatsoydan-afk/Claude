@@ -25,7 +25,7 @@ npm run build        # dist/ (statik site)
 npm run build:single # dist-single/index.html (tek dosya, worker'lar gömülü)
 ```
 
-Gereksinimler: Node 18+, WebGL2 destekli modern tarayıcı (Chrome/Edge/Firefox/Safari 17+).
+Gereksinimler: Node 22.12+, WebGL2 destekli modern tarayıcı (Chrome/Edge/Firefox/Safari 17+).
 
 ## Kolay mod
 
