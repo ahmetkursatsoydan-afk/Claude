@@ -52,6 +52,7 @@ export function EasyViewer() {
   const kA = A ? nearestReady(A, k) : -1;
   const kB = B ? nearestReady(B, k) : -1;
   const task = e.tab === 'bul' ? R.tasks[e.task] : undefined;
+  const rest = R.whatIfs.find((w) => w.id === e.what?.id)?.split ?? 0.5;
 
   const go = useCallback((kk: number) => {
     const s = useEasy.getState();
@@ -117,9 +118,9 @@ export function EasyViewer() {
     const id = e.what?.seriesId;
     if (!B || !readyB || !id || swept.current === id) return;
     swept.current = id;
-    setWipe(0.5);
+    setWipe(rest);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const path = [[500, 0.5], [1500, 0.07], [3100, 0.93], [4000, 0.5]];
+    const path = [[500, rest], [1500, 0.07], [3100, 0.93], [4000, rest]];
     const t0 = performance.now();
     let raf = 0, on = true;
     const end = () => {
@@ -132,7 +133,7 @@ export function EasyViewer() {
       while (i < path.length - 1 && t > path[i + 1][0]) i++;
       if (i >= path.length - 1) {
         on = false;
-        return setWipe(0.5);
+        return setWipe(rest);
       }
       const [ta, a] = path[i], [tb, b] = path[i + 1];
       const f = Math.max(0, Math.min(1, (t - ta) / (tb - ta)));
@@ -142,10 +143,10 @@ export function EasyViewer() {
     raf = requestAnimationFrame(tick);
     stopSweep.current = end;
     return () => {
-      if (on) setWipe(0.5);
+      if (on) setWipe(rest);
       end();
     };
-  }, [B, readyB, e.what?.seriesId]);
+  }, [B, readyB, e.what?.seriesId, rest]);
 
   // komşu etiketleri önceden hazırla (dokununca beklenmesin)
   useEffect(() => {

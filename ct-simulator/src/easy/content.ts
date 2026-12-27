@@ -37,6 +37,8 @@ export interface WhatIf {
   win?: string;
   /** gidilecek kesit (mm) */
   z?: number;
+  /** karşılaştırma sürgüsünün durduğu yer (0 sol, 1 sağ); fark yalnızca bir yandaysa oradan geçsin */
+  split?: number;
   say: string;
   learned: string;
 }
@@ -245,9 +247,9 @@ export const REGIONS_EASY: Region[] = [
       { id: 'p-femur', ask: 'Sağlam taraftaki uyluk kemiğine dokun', match: /uyluk kemiği/, hint: 'Ekranın sağında, yani hastanın solunda.', z: 880, learned: 'Uyluk kemiğinin başı, leğen kemiğindeki yuvada döner.' },
     ],
     whatIfs: [
-      { id: 'mar', label: 'Metal düzeltmesini açsaydık', params: { mar: true }, say: 'Çizgilerin çoğu silindi. Bilgisayar, metalin bozduğu ölçümleri komşularına bakarak tahmin etti.', learned: 'Metal düzeltmesi, bozuk ölçümleri komşularından tahmin eder.' },
-      { id: 'yok', label: 'Protez hiç olmasaydı', cfg: { implant: 'none' }, say: 'Tertemiz bir görüntü. Çizgilerin tek kaynağı metalmiş.', learned: 'Çizgilerin kaynağı metaldir; hastada böyle bir şey yoktur.' },
-      { id: 'kv', label: 'Daha zayıf ışınla (80 kV) çekseydik', params: { kVp: 80, mAs: 260 }, say: 'Çizgiler arttı. Zayıf ışın metali hiç geçemiyor; bu yüzden metalde yüksek kV seçilir.', learned: 'Metal varsa daha güçlü ışın (yüksek kV) kullanılır.' },
+      { id: 'mar', label: 'Metal düzeltmesini açsaydık', params: { mar: true }, split: 0.27, say: 'Çizgilerin çoğu silindi. Bilgisayar, metalin bozduğu ölçümleri komşularına bakarak tahmin etti.', learned: 'Metal düzeltmesi, bozuk ölçümleri komşularından tahmin eder.' },
+      { id: 'yok', label: 'Protez hiç olmasaydı', cfg: { implant: 'none' }, split: 0.27, say: 'Tertemiz bir görüntü. Çizgilerin tek kaynağı metalmiş.', learned: 'Çizgilerin kaynağı metaldir; hastada böyle bir şey yoktur.' },
+      { id: 'kv', label: 'Daha zayıf ışınla (80 kV) çekseydik', params: { kVp: 80, mAs: 260 }, split: 0.27, say: 'Çizgiler arttı. Zayıf ışın metali hiç geçemiyor; bu yüzden metalde yüksek kV seçilir.', learned: 'Metal varsa daha güçlü ışın (yüksek kV) kullanılır.' },
     ],
     formation: 'pelvis',
   },

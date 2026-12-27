@@ -484,7 +484,7 @@ function Try({ R }: { R: Region }) {
   return (
     <>
       <h1>Ya şöyle yapsaydık?</h1>
-      <p>Aynı hastayı tek bir farkla yeniden çekiyoruz. Görüntünün ortasındaki sürgüyü sağa sola çekerek ikisini karşılaştır.</p>
+      <p>Aynı hastayı tek bir farkla yeniden çekiyoruz. Görüntünün üzerindeki sürgüyü sağa sola çekerek ikisini karşılaştır.</p>
       <div className="ez-what">
         {R.whatIfs.map((w) => {
           const on = what?.id === w.id;

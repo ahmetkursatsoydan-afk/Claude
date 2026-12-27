@@ -221,8 +221,9 @@
 .ez-viewer .ori.t { top: 8px; left: 50%; transform: translateX(-50%); }
 .ez-viewer .half { position: absolute; top: 0; bottom: 0; overflow: hidden; pointer-events: none; }
 .ez-viewer .cmp { position: absolute; bottom: 12px; padding: 5px 11px; border-radius: 7px; font-weight: 650; font-size: 15px; line-height: 1.25; width: max-content; max-width: 210px; pointer-events: none; }
-.ez-viewer .cmp.a { left: 34px; background: #fff; color: var(--ink); }
-.ez-viewer .cmp.b { right: 34px; background: var(--ray); color: #231a00; text-align: right; }
+/* yer daralınca etiket iki satıra iner, kesilmez */
+.ez-viewer .cmp.a { left: 14px; max-width: clamp(90px, 100% - 20px, 210px); background: #fff; color: var(--ink); }
+.ez-viewer .cmp.b { right: 14px; background: var(--ray); color: #231a00; text-align: right; }
 .ez-viewer .wait { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 15px; white-space: nowrap; pointer-events: none; }
 .ez-viewer .hov { position: absolute; left: 34px; top: 10px; color: #fff; font-weight: 600; font-size: 16px; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
 .app.easy .ez-viewer .fit { position: absolute; left: 10px; top: 10px; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 0; background: var(--ink); color: #fff; font-weight: 600; }
@@ -235,9 +236,9 @@
 .ez-viewer .pin.good b { color: #fff; }
 .ez-viewer .pin.good small { color: #bfe3dc; }
 .ez-viewer .wipe { position: absolute; top: 0; bottom: 0; width: 48px; margin-left: -24px; cursor: ew-resize; touch-action: none; }
-.ez-viewer .wipe::before { content: ''; position: absolute; left: 22.5px; top: 0; bottom: 0; width: 3px; background: #fff; }
+.ez-viewer .wipe::before { content: ''; position: absolute; left: 22.5px; top: 0; bottom: 0; width: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(3 8 11 / .55); }
 .ez-viewer .two .wipe::before { top: 32px; }
-.ez-viewer .wipe i { position: absolute; left: 0; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; background: #fff; color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.ez-viewer .wipe i { position: absolute; left: 0; top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; background: #fff; color: var(--ink); box-shadow: 0 0 0 3px rgb(3 8 11 / .7); display: flex; align-items: center; justify-content: center; }
 .app.easy .ez-viewer .wipe:focus-visible { outline: none; }
 .ez-viewer .wipe:focus-visible i { box-shadow: 0 0 0 4px var(--ray); }
 .ez-viewer .map { position: absolute; right: 18px; top: 16px; width: 138px; color: #a9bcbb; font-size: 14.5px; display: grid; gap: 6px; }
@@ -313,8 +314,8 @@
   .ez-viewer .pin { max-width: 66%; font-size: 14.5px; padding: 7px 11px; }
   .ez-viewer .pin b { font-size: 16.5px; }
   .ez-viewer .cmp { font-size: 13.5px; padding: 4px 9px; max-width: 142px; }
-  .ez-viewer .cmp.a { left: 22px; }
-  .ez-viewer .cmp.b { right: 22px; }
+  .ez-viewer .cmp.a { left: 8px; max-width: clamp(80px, 100% - 14px, 142px); }
+  .ez-viewer .cmp.b { right: 8px; }
 }
 @media (max-width: 860px) and (max-height: 700px) {
   .app.easy.at-yatir .main { height: 25dvh; }

@@ -41,7 +41,7 @@ sözlükte açıklanır.
 6. **İnceleme** – üç sekme:
    - *Bul*: "Soluk borusuna dokun" gibi görevler. Görüntüde dokunulan **her yerin adı** ve ne olduğu yazar.
    - *Değiştir*: "Hasta nefesini tutmasaydı", "Işını 5 kat azaltsaydık" gibi 15 deneme. Aynı hasta tek farkla
-     yeniden çekilir, iki görüntü ortadaki sürgüyle karşılaştırılır.
+     yeniden çekilir, iki görüntü aradaki sürgüyle karşılaştırılır.
    - *Nasıl oluştu?*: gölgelerden kesitin açı açı nasıl hesaplandığı.
 
 "Hazırlığı sen yap" düğmesi ilk beş adımı kullanıcı yerine yapar. "Aynı çekimi uzman ekranında aç" bağlantısı aynı
